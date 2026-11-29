@@ -473,7 +473,7 @@
    "places": 45,
    "alliances": {
     "WPP": {
-     "share": 61.0,
+     "share": 61,
      "places": 20
     },
     "NEXT": {
@@ -493,7 +493,7 @@
      "places": 3
     },
     "AURA": {
-     "share": 2.0,
+     "share": 2,
      "places": 2
     },
     "RAE": {
@@ -7058,9 +7058,9 @@
  },
  "collector": {
   "lastRun": {
-   "at": "2026-11-22T04:17:36.690Z",
-   "ok": true,
-   "note": "reading finished: 14 alliances"
+   "at": "2026-11-29T04:17:07.272Z",
+   "ok": false,
+   "note": "robots.txt could not be fetched (TimeoutError: The operation was aborted due to timeout) — nothing was read"
   },
   "lastOkAt": "2026-11-22T04:17:36.690Z",
   "errors": [
@@ -7071,8 +7071,13 @@
    {
     "at": "2026-11-08T08:17:37.254Z",
     "error": "no alliance page could be read — WPP: no member table with the columns #, player, rank, power, kills, castle, activity, joined — the page layout has changed; NEXT: no member table with the columns #, player, rank, power, kills, castle, activity, joined — the page layout has changed; HoG: no member table with the columns #, player, rank, power, kills, castle, activity, joined — the page layout has changed"
+   },
+   {
+    "at": "2026-11-29T04:17:07.272Z",
+    "error": "robots.txt could not be fetched (TimeoutError: The operation was aborted due to timeout) — nothing was read"
    }
-  ]
+  ],
+  "failAt": "2026-11-29T04:17:07.272Z"
  },
  "offWeeks": [
   "2026-10-17",
