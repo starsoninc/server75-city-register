@@ -6981,76 +6981,6 @@
   "queue": [
    {
     "type": "alliance",
-    "aid": "58587",
-    "tag": "HoG",
-    "name": "HordeOfGremlins"
-   },
-   {
-    "type": "alliance",
-    "aid": "58309",
-    "tag": "RAE",
-    "name": "Ravenspire"
-   },
-   {
-    "type": "alliance",
-    "aid": "59371",
-    "tag": "ARK",
-    "name": "Asylum_Rejects"
-   },
-   {
-    "type": "alliance",
-    "aid": "75195",
-    "tag": "ZzZ",
-    "name": "أهل الجحيم"
-   },
-   {
-    "type": "alliance",
-    "aid": "72907",
-    "tag": "K13",
-    "name": "Kamikaze"
-   },
-   {
-    "type": "alliance",
-    "aid": "58331",
-    "tag": "UKR",
-    "name": "Незалежна"
-   },
-   {
-    "type": "alliance",
-    "aid": "57888",
-    "tag": "AURA",
-    "name": "AURORA"
-   },
-   {
-    "type": "alliance",
-    "aid": "57812",
-    "tag": "OGS7",
-    "name": "OLDER_GODS"
-   },
-   {
-    "type": "alliance",
-    "aid": "57664",
-    "tag": "ZfP",
-    "name": "Psychiatrie"
-   },
-   {
-    "type": "alliance",
-    "aid": "57788",
-    "tag": "FÂFÔ",
-    "name": "fkaroundfindout"
-   },
-   {
-    "type": "alliance",
-    "aid": "75631",
-    "tag": "MAD",
-    "name": "ARKHAM ASYLUM"
-   },
-   {
-    "type": "captures",
-    "sat": "2026-11-28"
-   },
-   {
-    "type": "alliance",
     "aid": "64968",
     "tag": "WPP",
     "name": "WitnessProtection",
@@ -7872,7 +7802,63 @@
     16
    ]
   },
-  "skipped": []
+  "skipped": [
+   {
+    "aid": "58587",
+    "tag": "HoG",
+    "why": "HTTP 403"
+   },
+   {
+    "aid": "58309",
+    "tag": "RAE",
+    "why": "HTTP 403"
+   },
+   {
+    "aid": "59371",
+    "tag": "ARK",
+    "why": "HTTP 403"
+   },
+   {
+    "aid": "75195",
+    "tag": "ZzZ",
+    "why": "HTTP 403"
+   },
+   {
+    "aid": "72907",
+    "tag": "K13",
+    "why": "HTTP 403"
+   },
+   {
+    "aid": "58331",
+    "tag": "UKR",
+    "why": "HTTP 403"
+   },
+   {
+    "aid": "57888",
+    "tag": "AURA",
+    "why": "HTTP 403"
+   },
+   {
+    "aid": "57812",
+    "tag": "OGS7",
+    "why": "HTTP 403"
+   },
+   {
+    "aid": "57664",
+    "tag": "ZfP",
+    "why": "HTTP 403"
+   },
+   {
+    "aid": "57788",
+    "tag": "FÂFÔ",
+    "why": "HTTP 403"
+   },
+   {
+    "aid": "75631",
+    "tag": "MAD",
+    "why": "HTTP 403"
+   }
+  ]
  },
  "captures": {
   "2026-10-17": {
@@ -7951,13 +7937,30 @@
     }
    ],
    "held": []
+  },
+  "2026-11-28": {
+   "readAt": "2026-11-29T14:17:07.759Z",
+   "rows": [
+    {
+     "takenBy": 80,
+     "city": 75,
+     "attacker": 80,
+     "timeUtc": "15:10",
+     "lossAttack": 3100000000,
+     "lossDefense": 3500000000,
+     "tag": "SORA",
+     "alliance": "SOUL RADIANCE",
+     "king": "Luciferising"
+    }
+   ],
+   "held": []
   }
  },
  "collector": {
   "lastRun": {
-   "at": "2026-11-29T11:17:07.457Z",
-   "ok": false,
-   "note": "/en/leaderboard/alliance/58587: HTTP 429 — the reading continues in 3 hours"
+   "at": "2026-11-29T14:17:07.759Z",
+   "ok": true,
+   "note": "reading in progress, 1 left"
   },
   "lastOkAt": "2026-11-22T04:17:36.690Z",
   "errors": [
