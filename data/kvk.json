@@ -7058,7 +7058,7 @@
  },
  "collector": {
   "lastRun": {
-   "at": "2026-11-29T04:17:07.272Z",
+   "at": "2026-11-29T07:17:08.640Z",
    "ok": false,
    "note": "robots.txt could not be fetched (TimeoutError: The operation was aborted due to timeout) — nothing was read"
   },
@@ -7075,9 +7075,13 @@
    {
     "at": "2026-11-29T04:17:07.272Z",
     "error": "robots.txt could not be fetched (TimeoutError: The operation was aborted due to timeout) — nothing was read"
+   },
+   {
+    "at": "2026-11-29T07:17:08.640Z",
+    "error": "robots.txt could not be fetched (TimeoutError: The operation was aborted due to timeout) — nothing was read"
    }
   ],
-  "failAt": "2026-11-29T04:17:07.272Z"
+  "failAt": "2026-11-29T07:17:08.640Z"
  },
  "offWeeks": [
   "2026-10-17",
