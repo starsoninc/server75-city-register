@@ -2821,7 +2821,7 @@ function kvkWireSort(el, rerender){
 /* k10: marks on a row that was not measured over the week's own two readings */
 function kvkRowMark(a,w){
   var m=[];
-  if(a.src==="tracker") m.push("T");
+  if(a.src==="tracker"&&w.src!=="tracker") m.push("T");   /* k11: a week read from the tracker throughout says so once */
   if(a.kvk&&w.kvk&&a.kvk.join()!==w.kvk.join()) m.push(a.kvk.length+" KvKs");
   return m.length?' <span class="tag">'+m.map(esc).join(" · ")+'</span>':'';
 }
@@ -2856,7 +2856,11 @@ function kvkWindowFallback(w){
     '</tbody></table></div><p class="derivation">From the alliance dashboard’s reading of every #75 player just before and after the KvK window (the same figures the KvK contribution standing uses). A different measure from the week above: the window only, not Sunday to Sunday.</p>';
 }
 function kvkBoardNote(w){
-  return kvkWeekGaps(w)+'<p class="derivation">Read from lastasylum.gg on '+esc(kvkStamp(w.from))+' and '+esc(kvkStamp(w.to))+'. <b>Players fighting</b>: members who made any kills in between, out of those read both times. <b>Kill growth</b>: how much those members’ combined kill count grew, so a small alliance with few past kills grows faster from the same effort; read it together with players fighting. Joiners and leavers that week are left out. Kills show who fought, not KvK points.</p>'+kvkWindowFallback(w);
+  /* k11: a tracker week names the sweeps its rows were counted between */
+  var tr=w.src==="tracker", r0=null;
+  if(tr) Object.keys(w.alliances).some(function(aid){ var a=w.alliances[aid]; if(a.readBoth>0){ r0=a; return true; } return false; });
+  var from=tr&&r0&&r0.from?r0.from:w.from, to=tr&&r0&&r0.to?r0.to:w.to;
+  return kvkWeekGaps(w)+'<p class="derivation">Read from '+(tr?'the alliance dashboard’s nightly tracker sweep (api.lastasylumtracker.com)':'lastasylum.gg')+' on '+esc(kvkStamp(from))+' and '+esc(kvkStamp(to))+'. <b>Players fighting</b>: members who made any kills in between, out of those read both times. <b>Kill growth</b>: how much those members’ combined kill count grew, so a small alliance with few past kills grows faster from the same effort; read it together with players fighting. Joiners and leavers that week are left out. Kills show who fought, not KvK points.</p>'+kvkWindowFallback(w);
 }
 
 function kvkWeekLabel(w){
@@ -2949,11 +2953,11 @@ function renderKvkTab(){
   var c=KVK.collector||{};
   var caps=Object.keys(KVK.captures||{}).sort().reverse().slice(0,5);
   html+='<h3>Where the kill figures come from</h3><div class="card" style="font-size:14px">'+
-    '<p>Read from public lastasylum.gg pages by a script on this site, about 15 pages once a week, obeying the site’s robots.txt. Every reading is saved to <span class="mono">data/kvk.json</span> in the register’s repository, so it has the same public history as the register.</p>'+
+    '<p>Since 6 Dec 2026 (k11) the weekly reading is the alliance dashboard’s nightly sweep of every #75 alliance from api.lastasylumtracker.com, taken on Sunday morning after the KvK. The only page still read from lastasylum.gg is the Kingdom War week (one page, obeying its robots.txt). Earlier weeks were read from lastasylum.gg’s alliance pages. Every reading is saved to <span class="mono">data/kvk.json</span> in the register’s repository, so it has the same public history as the register.</p>'+
     '<p style="margin:0"><b>Last run:</b> '+(c.lastRun?esc(kvkStamp(c.lastRun.at))+' — '+esc(c.lastRun.note||(c.lastRun.ok?"ok":"failed")):'not yet')+
-    (KVK.latest?'<br><b>Latest reading:</b> '+esc(kvkStamp(KVK.latest.at))+', '+Object.keys(KVK.latest.alliances).filter(function(aid){ return !KVK.latest.alliances[aid].carried; }).length+' alliances from lastasylum.gg'+
+    (KVK.latest?'<br><b>Latest reading:</b> '+esc(kvkStamp(KVK.latest.at))+', '+Object.keys(KVK.latest.alliances).filter(function(aid){ return !KVK.latest.alliances[aid].carried; }).length+' alliances from '+(KVK.latest.src==="tracker"?'the tracker sweep':'lastasylum.gg')+
       ((KVK.latest.skipped||[]).length?' ('+KVK.latest.skipped.map(function(s){ return esc(s.tag||s.aid); }).join(", ")+' could not be read'+(KVK.latest.blocked?' — the site showed a browser check':'')+')':'')+
-      (KVK.latest.trk?'<br><b>Tracker sweep:</b> '+esc(kvkStamp(KVK.latest.trk.at))+', '+Object.keys(KVK.latest.trk.alliances).length+' alliances, from the alliance dashboard (api.lastasylumtracker.com). Used for an alliance only when both of its readings came from it.':''):'')+
+      (KVK.latest.trk&&KVK.latest.src!=="tracker"?'<br><b>Tracker sweep:</b> '+esc(kvkStamp(KVK.latest.trk.at))+', '+Object.keys(KVK.latest.trk.alliances).length+' alliances, from the alliance dashboard (api.lastasylumtracker.com). Used for an alliance only when both of its readings came from it.':''):'')+
     (KVK.pending?'<br><b>In progress:</b> '+KVK.pending.queue.length+' pages left':'')+
     (caps.length?'<br><b>Royal City captures involving #75</b> (lastasylum.gg): '+caps.map(function(s){
       var rows=KVK.captures[s].rows||[];
