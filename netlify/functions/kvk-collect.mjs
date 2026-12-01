@@ -1,5 +1,5 @@
 /* ============================================================================
-   Server 75 City Register — weekly KvK collector (k9)
+   Server 75 City Register — weekly KvK collector (k10)
 
    A Netlify scheduled function. Once a week, after Saturday's KvK, it reads a
    few public lastasylum.gg pages and records, per alliance on server 75:
@@ -50,6 +50,28 @@
      means that member is not counted — the both-readings rule covers it.
    - k9 (21 Nov 2026): the alliance page summary may show "-" for Kills; the
      member-count cross-check and the page's power figure are read again.
+   - k10 (1 Dec 2026): from 29 Nov lastasylum.gg answers the alliance pages
+     with a browser check ("Verify your browser", HTTP 403 or 429). The
+     reading of 29 Nov skipped 12 of 14 alliances, still called itself a
+     finished week, and made the two alliances it had the only baseline, so
+     the next week would have been just as empty. Now:
+       · a browser check, a 403 or a 429 on an alliance page counts as a
+         block. It is respected: no other alliance page is asked in that
+         reading, nothing tries a way around it.
+       · every reading also takes the alliance dashboard's nightly sweep of
+         every #75 player (api.lastasylumtracker.com, read by the dashboard,
+         public at KVK_TRACKER_URL) for the same alliances, if it is at most
+         TRACKER_MAX_AGE_HOURS old. Same player ids as lastasylum.gg.
+       · the two sources are never mixed in one figure: an alliance's week is
+         site→site or tracker→tracker, the pair covering the fewest KvKs,
+         the site on a tie. The tracker's kill counts differ from the site's by
+         a few thousand per player, which would be noise in a difference.
+       · an alliance that could not be read keeps its last site reading as
+         its baseline (marked "carried", for up to CARRY_MAX_DAYS), so the
+         next week can still be counted; that week then says it covers more
+         than one KvK.
+       · the week lists the alliances it has no figures for ("missing"), the
+         status says so, and the commit says "partial".
    - k5: an alliance whose page summary names up to two more or fewer members
      than the table holds is kept, with a warning; before, a gap of one dropped
      the whole alliance from that week's reading (and so from two weeks of the
@@ -63,12 +85,14 @@
    ENVIRONMENT (already set for the register):
      GITHUB_TOKEN, GITHUB_REPO, GITHUB_BRANCH (default main)
    Optional:
+     KVK_TRACKER_URL   k10: where the dashboard's nightly sweep is read
+                       (default: the dashboard's public store, key regn:watch_srv:75)
      KVK_DRY_RUN=1     fetch and parse, log what would be written, write nothing
      KVK_CONTACT       an email or Discord handle, sent in the User-Agent so the
                        site owner can reach whoever runs this
    ========================================================================= */
 
-export const VERSION = "k9";
+export const VERSION = "k10";
 const BASE = "https://lastasylum.gg";
 const LANG = "/en";
 export const SERVER = 75;
@@ -87,6 +111,11 @@ const RETRY_AFTER_HOURS = 3;
 const GAP_RETRY_HOURS = 2;        // k8: a page whose member count is off is read again this much later
 const KEEP_WEEKS = 104;
 const KEEP_ERRORS = 20;
+const TRACKER_URL = "https://regn-9mrtv4.netlify.app/api?keys=regn:watch_srv:75";
+const TRACKER_KEY = "regn:watch_srv:75";
+const TRACKER_MAX_AGE_HOURS = 26;  // k10: an older sweep is not used for an alliance
+const TRACKER_TIMEOUT_MS = 12000;
+const CARRY_MAX_DAYS = 21;         // k10: how long a site reading may stand in as a baseline
 
 /* ═══════════════════════════════ clock ════════════════════════════════════ */
 
@@ -485,27 +514,23 @@ export function chooseAlliances(list) {
    gained by players read both times, summed by the alliance they are in now.
    k2: killsBefore is those same players' kill total at the first reading, so
    kills / killsBefore is the alliance's kill growth over the week, counted on
-   exactly the players it is measured on. */
-export function weekFrom(prev, cur) {
-  const kvk = kvkBetween(Date.parse(prev.at), Date.parse(cur.at));
-  const alliances = {};
-  Object.keys(cur.alliances).forEach((aid) => {
-    const a = cur.alliances[aid];
-    const was = prev.alliances[aid];
-    alliances[aid] = { tag: a.tag, name: a.name, members: a.members, power: a.power,
-      powerBefore: was ? was.power : null, kills: 0, killsBefore: 0, fighters: 0, readBoth: 0, odd: 0,
-      castleRead: 0, castleUp: 0, castleLevels: 0, castleBefore: 0, castles: {} };
-    if (a.level != null) alliances[aid].level = a.level;
-    if (was && was.level != null) alliances[aid].levelBefore = was.level;
-  });
-  Object.keys(cur.players).forEach((pid) => {
-    const [aid, kNow] = cur.players[pid];
-    const before = prev.players[pid];
-    const row = alliances[aid];
-    if (!row) return;
+   exactly the players it is measured on.
+   k10: a reading may hold two sources, the site (alliances/players) and the
+   dashboard's tracker sweep (trk). Each alliance is counted on one pair of the
+   same source: the pair covering the fewest KvKs, then the site, then the
+   newer start. A row whose pair
+   does not start at the week's start says so (from, to, kvk). An alliance read
+   now with no earlier reading of the same source gets members and power only
+   (noBase). Skipped alliances read by neither source are listed in missing. */
+function countPair(row, aid, nowP, wasP) {
+  Object.keys(nowP).forEach((pid) => {
+    const p = nowP[pid];
+    if (p[0] !== aid) return;
+    const kNow = p[1];
+    const before = wasP[pid];
     // Castles: the whole alliance as it is now, and the upgrades of members
     // read both times. A castle cannot go down, so one that did is left out.
-    const cNow = cur.players[pid][3], cWas = before ? before[3] : undefined;
+    const cNow = p[3], cWas = before ? before[3] : undefined;
     if (typeof cNow === "number") row.castles[cNow] = (row.castles[cNow] || 0) + 1;
     if (typeof cNow === "number" && typeof cWas === "number" && cNow >= cWas) {
       row.castleRead++;
@@ -520,7 +545,112 @@ export function weekFrom(prev, cur) {
     row.killsBefore += before[1];
     if (d > 0) row.fighters++;
   });
-  return { from: prev.at, to: cur.at, kvk, alliances };
+}
+
+export function weekFrom(prev, cur) {
+  const kvk = kvkBetween(Date.parse(prev.at), Date.parse(cur.at));
+  const alliances = {};
+  const prevT = prev.trk && prev.trk.alliances ? prev.trk : null;
+  // A sweep carried over unchanged is not a new reading.
+  const curT = cur.trk && cur.trk.alliances && !(prevT && prevT.at === cur.trk.at) ? cur.trk : null;
+  const ids = Object.keys(cur.alliances || {});
+  if (curT) Object.keys(curT.alliances).forEach((aid) => { if (ids.indexOf(aid) === -1) ids.push(aid); });
+  const tracker = [];
+  ids.forEach((aid) => {
+    const site = cur.alliances[aid] && !cur.alliances[aid].carried ? cur.alliances[aid] : null;
+    const trk = curT ? curT.alliances[aid] || null : null;
+    if (!site && !trk) return;
+    const pairs = [];
+    const wasSite = prev.alliances ? prev.alliances[aid] : null;
+    if (site && wasSite) pairs.push({ src: "site", now: site, was: wasSite, from: wasSite.carried || prev.at, to: cur.at, nowP: cur.players, wasP: prev.players || {} });
+    if (trk && prevT && prevT.alliances[aid]) pairs.push({ src: "tracker", now: trk, was: prevT.alliances[aid], from: prevT.at, to: curT.at, nowP: curT.players, wasP: prevT.players || {} });
+    // The pair covering the fewest KvKs (just this week's), then the site, then the newer start.
+    pairs.forEach((x) => { x.kvk = kvkBetween(Date.parse(x.from), Date.parse(x.to)); });
+    pairs.sort((x, y) => (x.kvk.length - y.kvk.length) || (x.src === "site" ? -1 : y.src === "site" ? 1 : 0) || (Date.parse(y.from) - Date.parse(x.from)));
+    const pick = pairs[0] || null;
+    const a = pick ? pick.now : (site || trk);
+    const row = { tag: a.tag, name: a.name, members: a.members, power: a.power,
+      powerBefore: pick && pick.was ? pick.was.power : null, kills: 0, killsBefore: 0, fighters: 0, readBoth: 0, odd: 0,
+      castleRead: 0, castleUp: 0, castleLevels: 0, castleBefore: 0, castles: {} };
+    if (a.level != null) row.level = a.level;
+    if (pick && pick.was && pick.was.level != null) row.levelBefore = pick.was.level;
+    const src = pick ? pick.src : (site ? "site" : "tracker");
+    if (src === "tracker") { row.src = "tracker"; tracker.push(a.tag); }
+    if (!pick) { row.noBase = true; alliances[aid] = row; return; }
+    if (pick.from !== prev.at || pick.to !== cur.at) {
+      row.from = pick.from; row.to = pick.to;
+      row.kvk = pick.kvk;
+    }
+    countPair(row, aid, pick.nowP, pick.wasP);
+    alliances[aid] = row;
+  });
+  const week = { from: prev.at, to: cur.at, kvk, alliances };
+  const missing = (cur.skipped || []).filter((x) => !alliances[x.aid]).map((x) => ({ aid: x.aid, tag: x.tag, why: x.why }));
+  if (missing.length) week.missing = missing;
+  if (tracker.length) week.tracker = tracker;
+  return week;
+}
+
+/* k10: is this answer the site keeping us out? A browser check page (any HTTP
+   code), a 403 or a 429. Returns the reason, or null. */
+export function blockedWhy(r) {
+  if (!r || r.closed || r.error) return null;
+  const body = String(r.body || "");
+  if (/verify your browser/i.test(title(body)) || /la-verify|verify your browser/i.test(body.slice(0, 20000)))
+    return "lastasylum.gg showed a browser check instead of the page (HTTP " + r.code + ")";
+  if (r.code === 403 || r.code === 429) return "lastasylum.gg refused the page (HTTP " + r.code + ")";
+  return null;
+}
+
+/* k10: the dashboard's nightly sweep, for the alliances a reading covers.
+   raw: the store's answer ({values: {key: value}}, the value a JSON string or
+   an object) or the sweep itself. An alliance is used only if the sweep read
+   it at most TRACKER_MAX_AGE_HOURS before nowMs, and only the players read in
+   that alliance's newest sweep day. Matched by tag, exactly as the site's
+   alliance list writes it. Players: [aid, kills, power, castle], as the site's. */
+export function trackerReading(raw, items, nowMs) {
+  let x = raw;
+  try {
+    if (x && x.values) x = x.values[TRACKER_KEY];
+    if (typeof x === "string") x = JSON.parse(x);
+  } catch (e) { return { ok: false, error: "the sweep could not be read as JSON" }; }
+  if (!x || typeof x !== "object" || !x.al || !x.pl) return { ok: false, error: "no sweep in the answer" };
+  if (Number(x.server) !== SERVER) return { ok: false, error: "the sweep is for server " + x.server };
+  const out = { at: null, source: "api.lastasylumtracker.com via the alliance dashboard", alliances: {}, players: {}, stale: [], absent: [] };
+  const byTag = {};
+  Object.keys(x.pl).forEach((pid) => {
+    const p = x.pl[pid];
+    if (!p || !p.t || !/^\d+$/.test(pid)) return;
+    (byTag[p.t] = byTag[p.t] || []).push([pid, p]);
+  });
+  let newest = 0;
+  items.forEach((it) => {
+    const al = x.al[it.tag];
+    const at = al && Date.parse(al.lastAt);
+    if (!al || !isFinite(at)) { out.absent.push(it.tag); return; }
+    if (nowMs - at > TRACKER_MAX_AGE_HOURS * 3600000 || at > nowMs + 600000) { out.stale.push(it.tag); return; }
+    const rows = byTag[it.tag] || [];
+    const day = rows.reduce((m, r) => (r[1].d && r[1].d > m ? r[1].d : m), "");
+    const mine = rows.filter((r) => r[1].d === day);
+    if (!mine.length) { out.absent.push(it.tag); return; }
+    let power = 0;
+    mine.forEach(([pid, p]) => {
+      out.players[pid] = [it.aid, typeof p.k === "number" ? p.k : null, typeof p.p === "number" ? p.p : null, typeof p.lv === "number" ? p.lv : null];
+      if (typeof p.p === "number") power += p.p;
+    });
+    out.alliances[it.aid] = { tag: it.tag, name: al.name || it.name, members: mine.length, power };
+    if (at > newest) newest = at;
+  });
+  if (!Object.keys(out.alliances).length) return { ok: false, error: "none of the alliances is in a sweep of the last " + TRACKER_MAX_AGE_HOURS + " hours" + (out.stale.length ? " (stale: " + out.stale.join(", ") + ")" : "") };
+  out.at = new Date(newest).toISOString();
+  return Object.assign({ ok: true }, out);
+}
+
+async function fetchTracker(fetchImpl) {
+  const url = (env("KVK_TRACKER_URL") || "").trim() || TRACKER_URL;
+  const res = await fetchImpl(url, { headers: { accept: "application/json", "user-agent": userAgent() }, signal: AbortSignal.timeout(TRACKER_TIMEOUT_MS) });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return JSON.parse(await res.text());
 }
 
 export function emptyData() {
@@ -604,17 +734,28 @@ export async function runOnce(data, opts) {
   if (!data.pending) {
     const path = LANG + "/leaderboard/servers/" + SERVER + "/alliance-kills";
     const r = await get(path);
+    const blocked = blockedWhy(r);
     const err = pageError(r);
-    report.pages.push({ path, ok: !err, error: err || undefined });
-    if (err) return fail("alliance list: " + err);
-    const list = parseAllianceList(r.body);
-    if (!list.ok) return fail("alliance list: " + list.error);
-    const chosen = chooseAlliances(list.rows);
+    report.pages.push({ path, ok: !err && !blocked, error: blocked || err || undefined });
+    let chosen;
+    if (blocked) {
+      // k10: the list itself is closed to us. Take the alliances of the last
+      // reading and ask no other page of the site; the tracker can still help.
+      chosen = previousAlliances(data.latest);
+      if (!chosen.length) return fail("alliance list: " + blocked);
+    } else {
+      if (err) return fail("alliance list: " + err);
+      const list = parseAllianceList(r.body);
+      if (!list.ok) return fail("alliance list: " + list.error);
+      chosen = chooseAlliances(list.rows);
+    }
     const queue = chosen.map((a) => ({ type: "alliance", aid: a.aid, tag: a.tag, name: a.name }));
     const sat = lastSaturday(nowMs);
-    if (data.latest && !data.captures[sat]) queue.push({ type: "captures", sat });
-    data.pending = { startedAt: report.at, queue, alliances: {}, players: {}, skipped: [] };
-    report.notes.push("started a reading of " + chosen.length + " alliance pages");
+    if (data.latest && !data.captures[sat] && !blocked) queue.push({ type: "captures", sat });
+    queue.push({ type: "tracker" });
+    data.pending = { startedAt: report.at, queue, alliances: {}, players: {}, skipped: [], chosen };
+    if (blocked) data.pending.blocked = { at: report.at, why: blocked };
+    report.notes.push("started a reading of " + chosen.length + " alliance pages" + (blocked ? " (alliance list blocked — last reading's alliances)" : ""));
   }
 
   const p = data.pending;
@@ -628,9 +769,24 @@ export async function runOnce(data, opts) {
     done++;
     if (item.type === "alliance") {
       const path = LANG + "/leaderboard/alliance/" + item.aid;
+      if (p.blocked) {
+        // k10: the site keeps us out; respect it for the rest of this reading.
+        p.queue.shift();
+        p.skipped.push({ aid: item.aid, tag: item.tag, why: "not asked — " + p.blocked.why });
+        continue;
+      }
       const r = await get(path);
+      const blocked = blockedWhy(r);
+      if (blocked) {
+        p.queue.shift();
+        p.blocked = { at: report.at, why: blocked };
+        p.skipped.push({ aid: item.aid, tag: item.tag, why: blocked });
+        report.pages.push({ path, ok: false, error: blocked });
+        report.notes.push("blocked: " + blocked + " — no other alliance page is asked in this reading");
+        continue;
+      }
       const err = pageError(r);
-      if (err && !r.closed && (r.error || r.code === 429 || r.code >= 500)) {
+      if (err && !r.closed && (r.error || r.code >= 500)) {
         report.pages.push({ path, ok: false, error: err });
         return fail(path + ": " + err + " — the reading continues in " + RETRY_AFTER_HOURS + " hours");
       }
@@ -660,6 +816,23 @@ export async function runOnce(data, opts) {
       if (!out.ok) { report.pages.push({ path, ok: false, error: out.error }); continue; }
       data.captures[item.sat] = { readAt: report.at, rows: out.rows, held: out.held || [] };
       report.pages.push({ path, ok: true, rows: out.rows.length });
+    } else if (item.type === "tracker") {
+      // k10: the dashboard's nightly sweep for the same alliances.
+      p.queue.shift();
+      const items = p.chosen || previousAlliances({ alliances: Object.assign({}, p.alliances) }).concat(p.skipped);
+      try {
+        const t = trackerReading(await fetchTracker(fetchImpl), items, nowMs);
+        if (t.ok) {
+          p.trk = { at: t.at, readAt: report.at, source: t.source, alliances: t.alliances, players: t.players };
+          report.pages.push({ path: "tracker sweep", ok: true, rows: Object.keys(t.players).length, warnings: t.stale.length || t.absent.length ? ["not in a fresh sweep: " + t.stale.concat(t.absent).join(", ")] : undefined });
+        } else {
+          p.trkError = t.error;
+          report.pages.push({ path: "tracker sweep", ok: false, error: t.error });
+        }
+      } catch (e) {
+        p.trkError = "could not be fetched: " + String(e).slice(0, 140);
+        report.pages.push({ path: "tracker sweep", ok: false, error: p.trkError });
+      }
     } else {
       p.queue.shift();
     }
@@ -678,25 +851,75 @@ export async function runOnce(data, opts) {
 
   // Finished.
   const read = Object.keys(p.alliances).length;
-  if (!read) {
+  const viaTracker = p.trk ? Object.keys(p.trk.alliances).filter((aid) => !p.alliances[aid]).length : 0;
+  if (!read && !viaTracker) {
     data.pending = null;
-    return fail("no alliance page could be read — " + p.skipped.map((s) => s.tag + ": " + s.why).slice(0, 3).join("; "));
+    return fail("no alliance page could be read — " + p.skipped.map((s) => s.tag + ": " + s.why).slice(0, 3).join("; ") +
+      (p.trkError ? "; tracker sweep: " + p.trkError : ""));
   }
-  const cur = { at: p.startedAt, finishedAt: report.at, alliances: p.alliances, players: p.players, skipped: p.skipped };
+  const cur = finishReading(data.latest, p, report.at, nowMs);
+  let missing = [];
   if (data.latest && data.latest.players) {
-    data.weeks.push(weekFrom(data.latest, cur));
+    const w = weekFrom(data.latest, cur);
+    missing = w.missing || [];
+    data.weeks.push(w);
     data.weeks = data.weeks.slice(-KEEP_WEEKS);
-    report.notes.push("week recorded: " + data.weeks[data.weeks.length - 1].kvk.join(", "));
+    report.notes.push("week recorded: " + w.kvk.join(", ") + (missing.length ? " — partial, no figures for " + missing.map((m) => m.tag).join(", ") : ""));
   } else {
     report.notes.push("baseline reading stored; the first week appears after the next KvK");
   }
   data.latest = cur;
   data.pending = null;
   delete data.collector.failAt;
-  data.collector.lastRun = { at: report.at, ok: true, note: "reading finished: " + read + " alliances" + (p.skipped.length ? ", " + p.skipped.length + " skipped" : "") };
+  data.collector.lastRun = { at: report.at, ok: true, partial: missing.length ? true : undefined,
+    note: "reading finished: " + read + " alliances from lastasylum.gg" +
+      (viaTracker ? ", " + viaTracker + " more from the tracker sweep" : "") +
+      (p.blocked ? " (site blocked: " + p.blocked.why + ")" : p.skipped.length ? ", " + p.skipped.length + " skipped" : "") +
+      (missing.length ? "; no figures for " + missing.map((m) => m.tag).join(", ") : "") +
+      (p.trkError ? "; tracker sweep: " + p.trkError : "") };
   data.collector.lastOkAt = report.at;
   report.ok = true;
   return report;
+}
+
+/* k10: the alliances of the last reading (site and tracker), for when the
+   site's alliance list cannot be read. */
+export function previousAlliances(latest) {
+  const out = [], seen = {};
+  const add = (als) => Object.keys(als || {}).forEach((aid) => {
+    if (seen[aid]) return;
+    seen[aid] = true;
+    out.push({ aid, tag: als[aid].tag, name: als[aid].name });
+  });
+  if (latest) { add(latest.alliances); if (latest.trk) add(latest.trk.alliances); }
+  return out;
+}
+
+/* k10: the new latest reading. Alliances the site did not give keep their last
+   site reading (carried, with the time it was really read) for up to
+   CARRY_MAX_DAYS, with their players, unless a player was read this time in
+   another alliance. The tracker sweep goes with it; if it could not be had
+   this time, the last one stays (it carries its own time). */
+export function finishReading(prev, p, atIso, nowMs) {
+  const cur = { at: p.startedAt, finishedAt: atIso, alliances: Object.assign({}, p.alliances),
+    players: Object.assign({}, p.players), skipped: p.skipped };
+  if (p.blocked) cur.blocked = p.blocked;
+  if (prev && prev.alliances) {
+    p.skipped.forEach((sk) => {
+      const was = prev.alliances[sk.aid];
+      if (!was || cur.alliances[sk.aid]) return;
+      const since = was.carried || prev.at;
+      if (nowMs - Date.parse(since) > CARRY_MAX_DAYS * 86400000) return;
+      cur.alliances[sk.aid] = Object.assign({}, was, { carried: since });
+      Object.keys(prev.players || {}).forEach((pid) => {
+        const x = prev.players[pid];
+        if (x[0] === sk.aid && !cur.players[pid]) cur.players[pid] = x;
+      });
+    });
+  }
+  if (p.trk) cur.trk = p.trk;
+  else if (prev && prev.trk && nowMs - Date.parse(prev.trk.at) <= CARRY_MAX_DAYS * 86400000) cur.trk = prev.trk;
+  return cur;
 }
 
 /* ═══════════════════════════════ GitHub ═══════════════════════════════════ */
@@ -738,7 +961,9 @@ export function commitMessage(report, data) {
   if (data.pending) return "KvK data: reading in progress (" + data.pending.queue.length + " pages left)";
   if (report.ok === false) return "KvK data: collector run failed — " + (report.notes[0] || "see status");
   const w = data.weeks[data.weeks.length - 1];
-  return w && w.to === (data.latest && data.latest.at) ? "KvK data: week recorded (" + (w.kvk.join(", ") || "no KvK in range") + ")" : "KvK data: baseline reading stored";
+  if (!(w && w.to === (data.latest && data.latest.at))) return "KvK data: baseline reading stored";
+  return "KvK data: week recorded (" + (w.kvk.join(", ") || "no KvK in range") + ")" +
+    (w.missing && w.missing.length ? " — partial, " + w.missing.length + " alliance" + (w.missing.length === 1 ? "" : "s") + " not read" : "");
 }
 
 export default async function kvkCollect() {

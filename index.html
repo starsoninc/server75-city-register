@@ -1865,7 +1865,7 @@ function loadHealth(){
   HEALTH_ERR="loading";
   fetch(HEALTH_URL,{cache:"no-store"}).then(function(r){ return r.json(); }).then(function(j){
     if(!j||!j.ok){ HEALTH_ERR=(j&&j.error)||"no data yet"; } else { HEALTH=j; HEALTH_ERR=null; }
-    renderHealth(); renderCs();
+    renderHealth(); renderCs(); if(KVK) renderKvk();
   }).catch(function(e){ HEALTH_ERR=String(e&&e.message||e); renderHealth(); renderCs(); });
 }
 function hNum(v){ if(v===null||v===undefined||!isFinite(v)) return "–"; var a=Math.abs(v),s=a>=1e9?(a/1e9).toFixed(2)+"B":a>=1e6?(a/1e6).toFixed(a>=1e8?0:1)+"M":a>=1e3?Math.round(a/1e3)+"K":String(Math.round(a)); return (v<0?"−":"")+s; }
@@ -2779,7 +2779,8 @@ var KVK_SORT=(function(){ try { return localStorage.getItem("kvkSort")==="growth
 function kvkGrowth(a){ return a.killsBefore>0 ? a.kills/a.killsBefore*100 : null; }
 function kvkGrowthTxt(g){ return g===null ? "–" : (g<0.05&&g>0 ? "+<0.1%" : "+"+(Math.round(g*10)/10).toFixed(1)+"%"); }
 function kvkAllianceBoard(w, limit, idp){
-  var all=Object.keys(w.alliances).map(function(aid){ var a=w.alliances[aid]; return { aid:aid, tag:kvkCanon(a.tag||aid), a:a, g:kvkGrowth(a) }; });
+  /* k10: a row with no earlier reading of the same source (noBase) has no week figures */
+  var all=Object.keys(w.alliances).filter(function(aid){ return !w.alliances[aid].noBase; }).map(function(aid){ var a=w.alliances[aid]; return { aid:aid, tag:kvkCanon(a.tag||aid), a:a, g:kvkGrowth(a) }; });
   var rows=all.filter(function(r){ return r.a.readBoth>=KVK_MIN_READ; });
   var small=all.filter(function(r){ return r.a.readBoth<KVK_MIN_READ; });
   var hasGrowth=rows.some(function(r){ return r.g!==null; });
@@ -2799,7 +2800,9 @@ function kvkAllianceBoard(w, limit, idp){
       var bar='<span class="kvk-mini"><span style="width:'+(v/max*100).toFixed(1)+'%"></span></span>';
       var tip='<b>'+esc(r.tag)+'</b><br>'+r.a.fighters+' of '+r.a.readBoth+' members made kills ('+Math.round(r.a.fighters/r.a.readBoth*100)+'%)<br>'+
         'kill count '+kvkBig(r.a.killsBefore)+' → '+kvkBig((r.a.killsBefore||0)+r.a.kills)+' ('+kvkGrowthTxt(r.g)+')';
-      return '<tr tabindex="0" data-tip="'+esc(tip)+'"><td class="num tag">'+(i+1)+'</td><td><b>'+esc(r.tag)+'</b></td>'+
+      if(r.a.src==="tracker") tip+='<br>read from the dashboard’s tracker sweep both times';
+      if(r.a.from) tip+='<br>covers '+esc(kvkStamp(r.a.from))+' to '+esc(kvkStamp(r.a.to||w.to));
+      return '<tr tabindex="0" data-tip="'+esc(tip)+'"><td class="num tag">'+(i+1)+'</td><td><b>'+esc(r.tag)+'</b>'+kvkRowMark(r.a,w)+'</td>'+
         '<td class="num'+(mode==="fighters"?' on':'')+'">'+r.a.fighters+' <span class="tag">of '+r.a.readBoth+'</span>'+(mode==="fighters"?bar:'')+'</td>'+
         '<td class="num'+(mode==="growth"?' on':'')+'">'+kvkGrowthTxt(r.g)+(mode==="growth"?bar:'')+'</td>'+
         '<td class="num">'+kvkBig(r.a.kills)+'</td><td class="num">'+(kvkPerMight(r.a)===null?'–':kvkBig(kvkPerMight(r.a)))+'</td></tr>';
@@ -2815,8 +2818,45 @@ function kvkWireSort(el, rerender){
     b.onclick=function(){ KVK_SORT=b.getAttribute("data-kvksort"); try { localStorage.setItem("kvkSort",KVK_SORT); } catch(e){} rerender(); };
   });
 }
+/* k10: marks on a row that was not measured over the week's own two readings */
+function kvkRowMark(a,w){
+  var m=[];
+  if(a.src==="tracker") m.push("T");
+  if(a.kvk&&w.kvk&&a.kvk.join()!==w.kvk.join()) m.push(a.kvk.length+" KvKs");
+  return m.length?' <span class="tag">'+m.map(esc).join(" · ")+'</span>':'';
+}
+/* k10: what a week is missing, and where its figures came from */
+function kvkWeekGaps(w){
+  var out=[], tag=function(x){ return esc(kvkCanon(x.tag||x.aid)); };
+  var blocked=(w.missing||[]).filter(function(x){ return /browser check|refused the page|not asked/.test(x.why||""); });
+  if((w.missing||[]).length) out.push('<b>Not read this week: '+w.missing.map(tag).join(", ")+'.</b> '+
+    (blocked.length===w.missing.length?'lastasylum.gg showed a browser check instead of their alliance pages, so they have no week figures here. Nothing was done to get around it.':'Their pages could not be read ('+esc(w.missing[0].why||"")+(w.missing.length>1?', and others':'')+').'));
+  var noBase=Object.keys(w.alliances).filter(function(aid){ return w.alliances[aid].noBase; }).map(function(aid){ return tag(w.alliances[aid]); });
+  if(noBase.length) out.push('First reading from the tracker, figures from next week: '+noBase.join(", ")+'.');
+  if((w.tracker||[]).length) out.push('<b>T</b> = read from the alliance dashboard’s nightly tracker sweep both times (api.lastasylumtracker.com), not from lastasylum.gg; never mixed with site figures.');
+  if(Object.keys(w.alliances).some(function(aid){ var a=w.alliances[aid]; return a.kvk&&w.kvk&&a.kvk.join()!==w.kvk.join(); })) out.push('<b>2 KvKs</b> = that alliance’s last good reading is older, so its figures cover more than one KvK.');
+  return out.length?'<p class="warn" style="font-size:14px;margin:8px 0">'+out.join(" ")+'</p>':'';
+}
+/* k10: the dashboard's KvK-window figures for every alliance, shown with a week that has gaps */
+function kvkWindowFallback(w){
+  if(!(w.missing||[]).length||!HEALTH||!HEALTH.kvkWeeks) return '';
+  var sat=(w.kvk||[])[w.kvk.length-1], src=sat&&HEALTH.kvkWeeks[sat];
+  if(!src||!Object.keys(src).length) return '';
+  var miss={}; (w.missing||[]).forEach(function(x){ miss[kvkCanon(x.tag||x.aid)]=true; });
+  var by={};
+  Object.keys(src).forEach(function(t){ var x=src[t]; if(!x) return; var k=kvkCanon(t), a=by[k]||(by[k]={tag:k,both:0,fm:0,kills:0,power:0});
+    a.both+=Number(x.both)||0; a.fm+=Number(typeof x.fm==="number"?x.fm:x.f)||0; a.kills+=Number(x.kills)||0; a.power+=Number(x.power)||0; });
+  var rows=Object.keys(by).map(function(k){ return by[k]; }).filter(function(a){ return a.both>=KVK_MIN_READ; })
+    .sort(function(x,y){ return (y.fm-x.fm)||(y.kills-x.kills); });
+  if(!rows.length) return '';
+  var win=HEALTH.kvkWindow||{};
+  return '<h4 style="margin:14px 0 6px">KvK window, '+esc(kvkDay(sat))+' '+esc(win.start||"15:00")+'–'+esc(win.end||"17:00")+' — every alliance</h4>'+
+    '<div class="tablescroll"><table class="reg"><thead><tr><th>Alliance</th><th class="num">Fighting (≥'+hNum(HEALTH.kvkMinKills||1000)+' kills)</th><th class="num">Kills in the window</th><th class="num">Kills per 1B might</th></tr></thead><tbody>'+
+    rows.map(function(a){ return '<tr><td><b>'+esc(a.tag)+'</b>'+(miss[a.tag]?' <span class="tag">not in the week above</span>':'')+'</td><td class="num">'+a.fm+' <span class="tag">of '+a.both+'</span></td><td class="num">'+kvkBig(a.kills)+'</td><td class="num">'+(a.power>0?kvkBig(a.kills/(a.power/1e9)):'–')+'</td></tr>'; }).join("")+
+    '</tbody></table></div><p class="derivation">From the alliance dashboard’s reading of every #75 player just before and after the KvK window (the same figures the KvK contribution standing uses). A different measure from the week above: the window only, not Sunday to Sunday.</p>';
+}
 function kvkBoardNote(w){
-  return '<p class="derivation">Read from lastasylum.gg on '+esc(kvkStamp(w.from))+' and '+esc(kvkStamp(w.to))+'. <b>Players fighting</b>: members who made any kills in between, out of those read both times. <b>Kill growth</b>: how much those members’ combined kill count grew, so a small alliance with few past kills grows faster from the same effort; read it together with players fighting. Joiners and leavers that week are left out. Kills show who fought, not KvK points.</p>';
+  return kvkWeekGaps(w)+'<p class="derivation">Read from lastasylum.gg on '+esc(kvkStamp(w.from))+' and '+esc(kvkStamp(w.to))+'. <b>Players fighting</b>: members who made any kills in between, out of those read both times. <b>Kill growth</b>: how much those members’ combined kill count grew, so a small alliance with few past kills grows faster from the same effort; read it together with players fighting. Joiners and leavers that week are left out. Kills show who fought, not KvK points.</p>'+kvkWindowFallback(w);
 }
 
 function kvkWeekLabel(w){
@@ -2911,8 +2951,9 @@ function renderKvkTab(){
   html+='<h3>Where the kill figures come from</h3><div class="card" style="font-size:14px">'+
     '<p>Read from public lastasylum.gg pages by a script on this site, about 15 pages once a week, obeying the site’s robots.txt. Every reading is saved to <span class="mono">data/kvk.json</span> in the register’s repository, so it has the same public history as the register.</p>'+
     '<p style="margin:0"><b>Last run:</b> '+(c.lastRun?esc(kvkStamp(c.lastRun.at))+' — '+esc(c.lastRun.note||(c.lastRun.ok?"ok":"failed")):'not yet')+
-    (KVK.latest?'<br><b>Latest reading:</b> '+esc(kvkStamp(KVK.latest.at))+', '+Object.keys(KVK.latest.alliances).length+' alliances'+
-      ((KVK.latest.skipped||[]).length?' ('+KVK.latest.skipped.map(function(s){ return esc(s.tag||s.aid); }).join(", ")+' could not be read)':''):'')+
+    (KVK.latest?'<br><b>Latest reading:</b> '+esc(kvkStamp(KVK.latest.at))+', '+Object.keys(KVK.latest.alliances).filter(function(aid){ return !KVK.latest.alliances[aid].carried; }).length+' alliances from lastasylum.gg'+
+      ((KVK.latest.skipped||[]).length?' ('+KVK.latest.skipped.map(function(s){ return esc(s.tag||s.aid); }).join(", ")+' could not be read'+(KVK.latest.blocked?' — the site showed a browser check':'')+')':'')+
+      (KVK.latest.trk?'<br><b>Tracker sweep:</b> '+esc(kvkStamp(KVK.latest.trk.at))+', '+Object.keys(KVK.latest.trk.alliances).length+' alliances, from the alliance dashboard (api.lastasylumtracker.com). Used for an alliance only when both of its readings came from it.':''):'')+
     (KVK.pending?'<br><b>In progress:</b> '+KVK.pending.queue.length+' pages left':'')+
     (caps.length?'<br><b>Royal City captures involving #75</b> (lastasylum.gg): '+caps.map(function(s){
       var rows=KVK.captures[s].rows||[];
