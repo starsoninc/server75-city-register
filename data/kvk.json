@@ -509,6 +509,48 @@
     "Full top-100 board read from KaspaKopf's screen recording of 28 Nov (16:13), all 100 places.",
     "Lost against #80 (KaspaKopf)."
    ]
+  },
+  {
+   "date": "2026-12-05",
+   "saturday": "2026-12-05",
+   "opponent": 73,
+   "result": "lost",
+   "kingdomShare": 48.8,
+   "places": 48,
+   "alliances": {
+    "WPP": {
+     "share": 59.8,
+     "places": 23
+    },
+    "NEXT": {
+     "share": 19.7,
+     "places": 11
+    },
+    "ĚØN": {
+     "share": 6.8,
+     "places": 5
+    },
+    "RAE": {
+     "share": 5.1,
+     "places": 3
+    },
+    "ARK": {
+     "share": 5.1,
+     "places": 3
+    },
+    "HoG": {
+     "share": 2.4,
+     "places": 2
+    },
+    "K13": {
+     "share": 1.0,
+     "places": 1
+    }
+   },
+   "notes": [
+    "Full top-100 board read from KaspaKopf's screen recording of 5 Dec (17:12), all 100 places.",
+    "Lost against #73 (KaspaKopf)."
+   ]
   }
  ],
  "weeks": [
@@ -9164,6 +9206,21 @@
    "enteredBy": "KaspaKopf",
    "notes": [
     "From the full top-100 board (screen recording, 28 Nov 16:13), all 100 places."
+   ]
+  },
+  "2026-12-05": {
+   "top100": {
+    "WPP": 23,
+    "NEXT": 11,
+    "ĚØN": 5,
+    "RAE": 3,
+    "ARK": 3,
+    "HoG": 2,
+    "K13": 1
+   },
+   "enteredBy": "KaspaKopf",
+   "notes": [
+    "From the full top-100 board (screen recording, 5 Dec 17:12), all 100 places."
    ]
   }
  },
