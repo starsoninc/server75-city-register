@@ -50,6 +50,10 @@
      means that member is not counted — the both-readings rule covers it.
    - k9 (21 Nov 2026): the alliance page summary may show "-" for Kills; the
      member-count cross-check and the page's power figure are read again.
+   - k12 (11 Dec 2026): the dashboard's sweep fails over between the tracker
+     API and lastasylum.gg's alliance pages; an alliance it read from
+     lastasylum.gg carries src, and the reading's source says how many. The
+     Kingdom War week page exists only on lastasylum.gg: no stand-in.
    - k10 (1 Dec 2026): from 29 Nov lastasylum.gg answers the alliance pages
      with a browser check ("Verify your browser", HTTP 403 or 429). The
      reading of 29 Nov skipped 12 of 14 alliances, still called itself a
@@ -110,7 +114,7 @@
                        site owner can reach whoever runs this
    ========================================================================= */
 
-export const VERSION = "k11";
+export const VERSION = "k12";
 const BASE = "https://lastasylum.gg";
 const LANG = "/en";
 export const SERVER = 75;
@@ -654,6 +658,7 @@ export function trackerReading(raw, items, nowMs, minAtMs) {
     (byTag[p.t] = byTag[p.t] || []).push([pid, p]);
   });
   let newest = 0;
+  const viaSite = [];
   items.forEach((it) => {
     const al = x.al[it.tag];
     const at = al && Date.parse(al.lastAt);
@@ -669,10 +674,13 @@ export function trackerReading(raw, items, nowMs, minAtMs) {
       if (typeof p.p === "number") power += p.p;
     });
     out.alliances[it.aid] = { tag: it.tag, name: al.name || it.name, members: mine.length, power };
+    // k12: the dashboard's failover read this alliance from lastasylum.gg, not the tracker.
+    if (al.src) { out.alliances[it.aid].src = String(al.src); viaSite.push(it.tag); }
     if (at > newest) newest = at;
   });
   if (!Object.keys(out.alliances).length) return { ok: false, error: "none of the alliances is in a sweep of the last " + TRACKER_MAX_AGE_HOURS + " hours" + (out.stale.length ? " (stale: " + out.stale.join(", ") + ")" : "") };
   out.at = new Date(newest).toISOString();
+  if (viaSite.length) out.source += "; " + viaSite.length + " alliance(s) read from lastasylum.gg by the dashboard's failover (" + viaSite.slice(0, 8).join(", ") + ")";
   return Object.assign({ ok: true }, out);
 }
 
