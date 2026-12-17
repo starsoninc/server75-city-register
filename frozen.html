@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Frozen Era city planner — Server 75</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--paper:#d5d8cf;--panel:#e3e5dd;--panel-2:#edeee8;--ink:#161b17;--ink-2:#4e574e;--ink-3:#79837a;--rule:#b2b8ac;--rule-strong:#8f978b;--rubric:#a32b1e;--indigo:#2f4b6e;--green:#2f6b49;--amber:#b5530f;
+--sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;--display:"Fraunces",Georgia,serif}
+*{box-sizing:border-box}html,body{margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.55;-webkit-text-size-adjust:100%}
+.wrap{max-width:1040px;margin:0 auto;padding:28px 16px 90px}
+.mast{border-bottom:2px solid var(--ink);padding-bottom:14px;margin-bottom:6px}
+.back{font-family:var(--mono);font-size:12px;color:var(--ink-2);text-decoration:none}.back:hover{color:var(--ink)}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(26px,5.5vw,40px);line-height:1.05;letter-spacing:-.015em;margin:8px 0 0}
+h1 .sub{display:block;font-size:.42em;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2);margin-bottom:6px}
+.mast-note{font-size:13px;color:var(--ink-2);margin:10px 0 0;max-width:72ch}
+h2{font-family:var(--display);font-size:22px;font-weight:700;margin:30px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--rule-strong)}
+p{margin:0 0 8px}ul{margin:4px 0 10px;padding-left:20px}li{margin:3px 0}
+.ts{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:8px 0 10px;border:1px solid var(--rule)}
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--panel-2)}
+th{background:var(--ink);color:var(--paper);text-align:left;padding:7px 8px;font-weight:600;white-space:nowrap}
+td{padding:7px 8px;border-top:1px solid var(--rule);vertical-align:top}
+tr:nth-child(even) td{background:var(--panel)}
+td.num,th.num{text-align:right;white-space:nowrap;font-family:var(--mono);font-size:12.5px}
+tr.past td{color:var(--ink-3)}tr.now td{background:#f3e3cf!important}
+.box{border-left:4px solid var(--rubric);background:var(--panel-2);padding:10px 14px;margin:12px 0}
+.box.blue{border-color:var(--indigo)}.box.amber{border-color:var(--amber)}
+.small{font-size:12.5px;color:var(--ink-2)}
+.nw{white-space:nowrap}
+.big{font-family:var(--display);font-size:22px;font-weight:700}
+.mono{font-family:var(--mono)}
+.tag{display:inline-block;font-family:var(--mono);font-size:10.5px;font-weight:600;padding:2px 6px;white-space:nowrap}
+.tag.c{background:var(--green);color:#fff}.tag.e{color:var(--amber);border:1px solid var(--amber)}
+/* planner */
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.tools label{font-size:13px;font-weight:600}
+select,button.b{font:600 13px var(--sans);color:var(--ink);background:var(--panel-2);border:1px solid var(--rule-strong);padding:8px 10px;min-height:40px;cursor:pointer}
+button.b:hover,select:hover{border-color:var(--ink)}
+.pal{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.pal button{font:600 13px var(--sans);border:2px solid transparent;padding:7px 11px;min-height:40px;cursor:pointer}
+.pal button[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px var(--paper) inset}
+.gridwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--rule);background:var(--panel-2);padding:6px}
+.grid{display:grid;grid-template-columns:18px repeat(13,minmax(44px,1fr));gap:3px;min-width:640px}
+.grid .h{font:600 11px var(--mono);color:var(--ink-3);text-align:center;align-self:center}
+.cell{position:relative;border:1px solid var(--rule-strong);background:#fff;min-height:50px;padding:3px 4px;cursor:pointer;font:500 11px var(--mono);line-height:1.2;text-align:left;color:var(--ink)}
+.cell .lv{position:absolute;top:2px;right:4px;font-weight:600;color:var(--ink-3)}
+.cell .ic{font-size:13px}
+.cell .fc{display:block;font-weight:600;margin-top:2px}
+.cell .who{display:block;font:700 10.5px var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell.s{background:#e9ece6}
+.cell.l1{border-top:3px solid #9fb4c8}.cell.l2{border-top:3px solid #6f93b3}.cell.l3{border-top:3px solid #4f7aa0}.cell.l4{border-top:3px solid #7a5aa0}.cell.l5{border-top:3px solid #a04f86}.cell.l6{border-top:3px solid #b5530f}
+.cell.rc{background:#3a2f1e;color:#f0e3c4;cursor:default}.cell.rc .lv{color:#f0e3c4}
+.cell.locked{opacity:.38}
+.cell.warn{outline:3px dashed var(--rubric);outline-offset:-3px}
+.cell:focus-visible{outline:3px solid var(--indigo);outline-offset:-3px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--ink-2);margin:6px 0}
+.sum td .sw{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:6px;border:1px solid rgba(0,0,0,.25)}
+.bad{color:var(--rubric);font-weight:600}
+.ok{color:var(--green);font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="mast">
+  <a class="back" href="./">← Server 75 City Register</a>
+  <h1><span class="sub">Frozen Era · Server #75</span>Frozen Era city planner</h1>
+  <p class="mast-note">Opening dates for #75, and a map to plan which alliance takes which city and stronghold. Map layout, Fire Crystal and Charcoal rates and stronghold RES are from the community <a href="https://field-watch-frozen-era-atlas.amicablekite16.chatgpt.site/">Field Watch Frozen Era Atlas</a>; the era schedule is from lastasylum.gg. Everything here is an estimate until we see it in game.</p>
+</header>
+
+<div class="box blue">
+  <div class="big" id="day1">Day 1: Monday 21 Dec 2026, 03:00 Berlin</div>
+  <div id="cd" class="mono small"></div>
+  <p class="small" style="margin-top:6px">From the in-game Frozen Era timer (17 Dec, 14:22 Berlin: 3d 12:37:29 left). Day 1 starts at 00:00 server time (UTC−2) = 02:00 UTC = 03:00 Berlin. Each era day starts at that time.</p>
+</div>
+
+<h2>1 · When cities open</h2>
+<p class="small">Estimate from servers already in the era: a new city level opens every 3–4 days, on Wednesdays and Saturdays at about 14:00 UTC. <b>Check the in-game timer.</b> Strongholds are open from Day 1 (Stronghold Battle).</p>
+<div class="ts"><table id="opens"></table></div>
+
+<h2>2 · Era calendar for #75</h2>
+<p class="small">Days from lastasylum.gg/en/era. Dates are the server's era days (each starts 03:00 Berlin).</p>
+<div class="ts"><table id="cal"></table></div>
+
+<h2>3 · Plan the map</h2>
+<div class="box amber small">This is the Atlas's reference layout: a 13×13 grid, levels rising toward the Royal City in the centre, strongholds (◆) and cities (▰) alternating. Grid labels are not game coordinates, and we don't know yet where each #75 alliance lands on Day 1. Your land has to stay connected (a city can only be taken from next door). The Era-1 limit of 6 cities per alliance is not confirmed for the Frozen Era, so the planner only counts.</div>
+<div class="tools">
+  <label for="day">Show the map on</label>
+  <select id="day"></select>
+  <button class="b" type="button" id="share">Copy share link</button>
+  <button class="b" type="button" id="clear">Clear plan</button>
+  <span id="msg" class="small" role="status"></span>
+</div>
+<div class="small">Pick an alliance, then tap squares to give them to it. Tap again to take it back.</div>
+<div class="pal" id="pal" role="group" aria-label="Alliance"></div>
+<div class="gridwrap"><div class="grid" id="grid" aria-label="Frozen Era map, 13 by 13"></div></div>
+<div class="legend"><span>▰ city</span><span>◆ stronghold</span><span>♛ Royal City</span><span>Number = Fire Crystals per hour</span><span>Faded = not open yet on the chosen day</span><span class="bad">Dashed = not connected to the rest of that alliance's land</span></div>
+
+<h3 style="margin-top:16px">What each alliance gets</h3>
+<div class="ts"><table id="sum" class="sum"></table></div>
+
+<h2>4 · Rates by level</h2>
+<div class="ts"><table id="rates"></table></div>
+<p class="small">Fire Crystals decide the season ranking and rewards. Strongholds also make Charcoal (needed for the Iron Mine Workshop and to heat). RES is what you need to fight a stronghold's creature, not to take a city. The big step for cities is L3 → L4 (450 → 800 Fire Crystals an hour). Stronghold Charcoal numbers for the higher levels have not been rechecked by the Atlas since a maintenance.</p>
+</div>
+
+<script>
+(function(){
+"use strict";
+var DAY1=Date.UTC(2026,11,21,2,0,0); /* Day 1, 00:00 server time (UTC-2) */
+var DAYMS=864e5;
+var ROWS="ABCDEFGHIJKLM";
+var CITY_FC=[0,350,400,450,800,900,1000], CITY_NAME=["","Village","Windmill Manor","Garrison Barracks","City Bastion","Council Hall","Royal Citadel"];
+var SH_FC=[0,100,110,120,130,140,150], SH_CH=[0,2736,2880,3024,3168,3312,3456], SH_RES=[0,3000,6000,8000,9500,10000,10500];
+var OPEN_DAY=[0,3,6,10,13,17,20];
+var ALLI=[["WPP","#4caf50","#0d2a0e"],["NEXT","#e37cc8","#2a0a22"],["ĚØN","#8e3f86","#fff"],["HoG","#3567c4","#fff"],["K13","#d24a68","#fff"],["ARK","#7fd3d0","#0b2a29"],["RAE","#dd8a26","#2a1500"],["UKR","#c63b35","#fff"],["Other","#79837a","#fff"]];
+var CAL=[[1,56,"Era runs (ranking by Fire Crystals)"],[1,7,"Arthur Awakening"],[1,7,"Eliminate Threats"],[1,14,"Stronghold Battle"],[2,21,"City Battle — the race to level 6"],[8,14,"Red Lady Exclusive Weapon"],[8,21,"Faction Honors"],[15,21,"Shadow Awakening"],[19,48,"Fire Crystal War (wars Tue/Fri, battles Wed/Sat)"],[22,28,"Billy Exclusive Weapon"],[24,27,"Royal City Scramble — needs a level 6 city"],[29,35,"Joker Awakening"],[36,42,"Zoya Exclusive Weapon"],[41,49,"Faction Showdown — 8 kingdoms"],[56,56,"Era ends"]];
+
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function fmt(ms,opt){return new Date(ms).toLocaleString("en-GB",Object.assign({timeZone:"Europe/Berlin"},opt));}
+function dayStart(n){return DAY1+(n-1)*DAYMS;}
+function dDate(n){return fmt(dayStart(n),{weekday:"short",day:"numeric",month:"short"});}
+function nf(n){return n.toLocaleString("en-GB");}
+function nowDay(){return Math.floor((Date.now()-DAY1)/DAYMS)+1;}
+
+/* cells: level by ring around the centre G7, city/stronghold alternating */
+var CELLS=[];
+for(var r=0;r<13;r++)for(var c=0;c<13;c++){
+  var ring=Math.max(Math.abs(r-6),Math.abs(c-6)), lv=7-ring;
+  var t=lv===7?"rc":((r+c)%2===0?"s":"c");
+  CELLS.push({i:r*13+c,id:ROWS[r]+(c+1),r:r,c:c,lv:lv,t:t});
+}
+function openDayOf(cell){return cell.t==="s"?1:cell.t==="c"?OPEN_DAY[cell.lv]:24;}
+function fcOf(cell){return cell.t==="c"?CITY_FC[cell.lv]:cell.t==="s"?SH_FC[cell.lv]:0;}
+
+/* ---------- header countdown ---------- */
+function tick(){
+  var d=DAY1-Date.now(), el=$("cd");
+  if(d>0){var h=Math.floor(d/36e5);el.textContent="Starts in "+Math.floor(h/24)+"d "+(h%24)+"h "+Math.floor(d%36e5/6e4)+"m · your time: "+new Date(DAY1).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});}
+  else{var n=nowDay();el.textContent=n<=56?"Today is Era Day "+n+" of 56.":"The era has ended.";}
+}
+tick();setInterval(tick,30000);
+
+/* ---------- opening table ---------- */
+(function(){
+  var n=nowDay(),h='<tr><th>Level</th><th>City</th><th class="num">Fire Crystals/h</th><th>Era day</th><th>Opens (Berlin)</th><th>Your time</th><th></th></tr>';
+  for(var lv=1;lv<=6;lv++){
+    var t=dayStart(OPEN_DAY[lv])+12*36e5; /* 14:00 UTC */
+    var cls=Date.now()>t?"past":(n>=OPEN_DAY[lv-1]&&n<OPEN_DAY[lv]?"now":"");
+    h+='<tr class="'+cls+'"><td class="num">'+lv+'</td><td>'+CITY_NAME[lv]+'</td><td class="num">'+nf(CITY_FC[lv])+'</td><td class="num">'+OPEN_DAY[lv]+'</td><td class="nw">'+fmt(t,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+'</td><td class="nw small">'+new Date(t).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})+'</td><td><span class="tag e">'+(lv<=3?"INFERRED":"ESTIMATE")+'</span></td></tr>';
+  }
+  h+='<tr><td class="num">7</td><td>Royal City</td><td class="num">—</td><td class="num">24–27</td><td class="nw">Scramble '+dDate(24)+' – '+dDate(27)+'</td><td class="small">Protection may end Day 28 ('+dDate(28)+')</td><td><span class="tag e">ESTIMATE</span></td></tr>';
+  $("opens").innerHTML=h;
+})();
+
+/* ---------- calendar ---------- */
+(function(){
+  var n=nowDay(),h='<tr><th>Era days</th><th>Dates</th><th>What</th></tr>';
+  CAL.forEach(function(e){
+    var cls=n>e[1]?"past":(n>=e[0]?"now":"");
+    h+='<tr class="'+cls+'"><td class="num">'+(e[0]===e[1]?e[0]:e[0]+"–"+e[1])+'</td><td class="nw">'+dDate(e[0])+(e[0]===e[1]?"":" – "+dDate(e[1]))+'</td><td>'+esc(e[2])+'</td></tr>';
+  });
+  $("cal").innerHTML=h;
+})();
+
+/* ---------- rates ---------- */
+(function(){
+  var h='<tr><th>Level</th><th>City</th><th class="num">City FC/h</th><th class="num">Stronghold FC/h</th><th class="num">Stronghold Charcoal/h</th><th class="num">Creature RES</th></tr>';
+  for(var lv=1;lv<=6;lv++)h+='<tr><td class="num">'+lv+'</td><td>'+CITY_NAME[lv]+'</td><td class="num">'+nf(CITY_FC[lv])+'</td><td class="num">'+SH_FC[lv]+'</td><td class="num">'+nf(SH_CH[lv])+'</td><td class="num">'+nf(SH_RES[lv])+'</td></tr>';
+  h+='<tr><td class="num">7</td><td>Royal City</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>';
+  $("rates").innerHTML=h;
+})();
+
+/* ---------- planner state ---------- */
+var KEY="frozen-plan-v1", plan=new Array(169).fill(0), sel=1, showDay=0;
+function encode(){return plan.map(function(v){return v.toString(36);}).join("").replace(/0+$/,"");}
+function decode(s){var p=new Array(169).fill(0);if(!/^[0-9a-z]{0,169}$/.test(s||""))return null;for(var k=0;k<s.length;k++){var v=parseInt(s[k],36);p[k]=v<=ALLI.length?v:0;}p[84]=0;return p;}
+function load(){
+  var m=/[#&]p=([0-9a-z]*)/.exec(location.hash), p=m?decode(m[1]):null;
+  if(!p){try{p=decode(localStorage.getItem(KEY)||"");}catch(e){}}
+  if(p)plan=p;
+}
+function save(){try{localStorage.setItem(KEY,encode());}catch(e){}}
+
+/* connectivity: each alliance's held squares should form one 4-connected piece */
+function disconnected(){
+  var bad={};
+  for(var a=1;a<=ALLI.length;a++){
+    var own=[];plan.forEach(function(v,i){if(v===a)own.push(i);});
+    if(own.length<2)continue;
+    /* split into connected pieces; mark every square outside the largest */
+    var pieces=[],done={};
+    own.forEach(function(s){if(done[s])return;var comp=[],st=[s];done[s]=1;while(st.length){var i=st.pop();comp.push(i);var r=Math.floor(i/13),c=i%13;[[r-1,c],[r+1,c],[r,c-1],[r,c+1]].forEach(function(q){if(q[0]<0||q[0]>12||q[1]<0||q[1]>12)return;var j=q[0]*13+q[1];if(!done[j]&&plan[j]===a){done[j]=1;st.push(j);}});}pieces.push(comp);});
+    if(pieces.length>1){pieces.sort(function(x,y){return y.length-x.length;});pieces.slice(1).forEach(function(p){p.forEach(function(i){bad[i]=1;});});}
+  }
+  return bad;
+}
+
+function renderPal(){
+  $("pal").innerHTML=ALLI.map(function(a,k){return '<button type="button" data-a="'+(k+1)+'" aria-pressed="'+(sel===k+1)+'" style="background:'+a[1]+';color:'+a[2]+'">'+esc(a[0])+'</button>';}).join("");
+}
+function renderGrid(){
+  var bad=disconnected(),h='<div></div>';
+  for(var c=1;c<=13;c++)h+='<div class="h">'+c+'</div>';
+  CELLS.forEach(function(x){
+    if(x.c===0)h+='<div class="h">'+ROWS[x.r]+'</div>';
+    var owner=plan[x.i], a=owner?ALLI[owner-1]:null, locked=showDay&&openDayOf(x)>showDay;
+    var label=x.id+", level "+x.lv+", "+(x.t==="rc"?"Royal City":x.t==="c"?CITY_NAME[x.lv]+", "+CITY_FC[x.lv]+" Fire Crystals per hour":"stronghold, "+SH_FC[x.lv]+" Fire Crystals and "+SH_CH[x.lv]+" Charcoal per hour")+(a?", planned for "+a[0]:"")+(locked?", not open yet":"");
+    var st=a?' style="background:'+a[1]+';color:'+a[2]+'"':"";
+    h+='<button type="button" class="cell l'+Math.min(x.lv,6)+' '+x.t+(locked?" locked":"")+(bad[x.i]?" warn":"")+'" data-i="'+x.i+'" aria-label="'+esc(label)+'"'+(x.t==="rc"?" disabled":"")+st+'>'+
+      '<span class="lv">'+(x.lv===7?"VII":["","I","II","III","IV","V","VI"][x.lv])+'</span>'+
+      '<span class="ic">'+(x.t==="rc"?"♛":x.t==="c"?"▰":"◆")+'</span> <span class="small" style="color:inherit">'+x.id+'</span>'+
+      '<span class="fc">'+(x.t==="rc"?"Royal":nf(fcOf(x)))+'</span>'+(a?'<span class="who">'+esc(a[0])+'</span>':"")+'</button>';
+  });
+  $("grid").innerHTML=h;
+}
+function renderSum(){
+  var bad=disconnected(),rows=[];
+  ALLI.forEach(function(a,k){
+    var o={c:0,s:0,fc:0,ch:0,lv:[0,0,0,0,0,0,0],gap:0};
+    plan.forEach(function(v,i){if(v!==k+1)return;var x=CELLS[i];if(x.t==="c"){o.c++;o.lv[x.lv]++;}else{o.s++;o.ch+=SH_CH[x.lv];}o.fc+=fcOf(x);if(bad[i])o.gap++;});
+    if(o.c||o.s)rows.push([a,o]);
+  });
+  if(!rows.length){$("sum").innerHTML='<tr><td class="small">Nothing planned yet. Pick an alliance above and tap squares on the map.</td></tr>';return;}
+  rows.sort(function(x,y){return y[1].fc-x[1].fc;});
+  var h='<tr><th>Alliance</th><th class="num">Cities</th><th>City levels</th><th class="num">Strongholds</th><th class="num">Fire Crystals/h</th><th class="num">per day</th><th class="num">Charcoal/h</th><th>Land</th></tr>';
+  rows.forEach(function(r){var a=r[0],o=r[1],lvs=[];for(var l=6;l>=1;l--)if(o.lv[l])lvs.push(o.lv[l]+"× L"+l);
+    h+='<tr><td class="nw"><span class="sw" style="background:'+a[1]+'"></span><b>'+esc(a[0])+'</b></td><td class="num">'+o.c+'</td><td class="small">'+(lvs.join(", ")||"—")+'</td><td class="num">'+o.s+'</td><td class="num">'+nf(o.fc)+'</td><td class="num">'+nf(o.fc*24)+'</td><td class="num">'+nf(o.ch)+'</td><td>'+(o.gap?'<span class="bad">'+o.gap+' square'+(o.gap>1?"s":"")+' cut off</span>':'<span class="ok">connected</span>')+'</td></tr>';});
+  $("sum").innerHTML=h;
+}
+function render(){renderGrid();renderSum();}
+
+/* day selector */
+(function(){
+  var o='<option value="0">All levels (plan ahead)</option>';
+  [1,3,6,10,13,17,20].forEach(function(d){o+='<option value="'+d+'">Day '+d+' · '+dDate(d)+'</option>';});
+  $("day").innerHTML=o;
+  $("day").addEventListener("change",function(){showDay=+this.value;renderGrid();});
+})();
+
+$("pal").addEventListener("click",function(e){var b=e.target.closest("button[data-a]");if(!b)return;sel=+b.getAttribute("data-a");renderPal();});
+$("grid").addEventListener("click",function(e){var b=e.target.closest("button[data-i]");if(!b)return;var i=+b.getAttribute("data-i");if(CELLS[i].t==="rc")return;plan[i]=plan[i]===sel?0:sel;save();render();});
+$("clear").addEventListener("click",function(){if(!plan.some(Boolean))return;plan=new Array(169).fill(0);save();history.replaceState(null,"",location.pathname);render();$("msg").textContent="Plan cleared.";});
+$("share").addEventListener("click",function(){
+  var url=location.origin+location.pathname+"#p="+encode();
+  history.replaceState(null,"",url);
+  var done=function(){$("msg").textContent="Link copied. Anyone who opens it sees this plan.";};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).then(done,function(){$("msg").textContent="Copy this link: "+url;});
+  else $("msg").textContent="Copy this link: "+url;
+});
+
+load();renderPal();render();
+window.FROZEN={CELLS:CELLS,plan:function(){return plan;},disconnected:disconnected,encode:encode,decode:decode,dayStart:dayStart,OPEN_DAY:OPEN_DAY};
+})();
+</script>
+</body>
+</html>
