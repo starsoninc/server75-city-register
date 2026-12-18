@@ -87,18 +87,7 @@ button.b:hover,select:hover{border-color:var(--ink)}
 <div class="ts"><table id="cal"></table></div>
 
 <h2>3 · Plan the map</h2>
-<div class="box amber small">This is the Atlas's reference layout: a 13×13 grid, levels rising toward the Royal City in the centre, strongholds (◆) and cities (▰) alternating. Grid labels are not game coordinates, and we don't know yet where each #75 alliance lands on Day 1. The limit of <b>6 cities per alliance</b> is confirmed in game (Declare War screen, 6/6 with an "Abandon City" button), and you can only declare on an <b>adjacent</b> city. Neighbours are the four squares that share an edge, so cities never touch each other: you step city → stronghold → city.</div>
-
-<div class="box small" id="suggest">
-<b>Suggested plan (18 Dec 2026, top 4 by in-game Alliance Might).</b> Every L4–L6 city on the map, split into four equal wedges around the Royal City: each alliance gets <b>1 Royal Citadel (L6), 2 Council Halls (L5) and 3 City Bastions (L4)</b> = 5,200 Fire Crystals an hour from cities, plus the strongholds that link them. With the 6-city cap this is the most any alliance can hold without leaving another top alliance without an L6, and the Royal City Scramble (Days 24–27) needs an L6.
-<div class="ts"><table class="sum"><tr><th>Alliance</th><th>Wedge</th><th>Royal Citadel (L6)</th><th>Council Halls (L5)</th><th>City Bastions (L4)</th><th>Link strongholds</th></tr>
-<tr><td><b>WPP</b></td><td>South</td><td>H7 · Research Speed +20%</td><td>I6 (wood), I8 (grain)</td><td>J5, J7, J9</td><td>I7, J6, J8</td></tr>
-<tr><td><b>NEXT</b></td><td>North</td><td>F7 · Healing Speed +10%</td><td>E6 (herb), E8 (mining)</td><td>D5, D7, D9</td><td>E7, D6, D8</td></tr>
-<tr><td><b>RAE</b></td><td>West</td><td>G6 · Building Construction +20%</td><td>F5, H5</td><td>E4, G4, I4</td><td>G5, F4, H4</td></tr>
-<tr><td><b>GOOD</b></td><td>East</td><td>G8 · Training Speed +5%</td><td>F9, H9</td><td>E10, G10, I10</td><td>G9, F10, H10</td></tr></table></div>
-Picks go in might order (WPP 11.13B, NEXT 8.11B, RAE 6.55B, GOOD 5.91B). The four corner L6 strongholds (F6, F8, H6, H8) sit between two wedges and are left open. Buffs come from a community picture, not yet checked in game. Wedges can be swapped once we see where each alliance lands on Day 1.
-<div class="tools" style="margin-top:6px"><button class="b" type="button" id="loadSuggest">Show suggested plan on the map</button></div>
-</div>
+<div class="box amber small">This is the Atlas's reference layout: a 13×13 grid, levels rising toward the Royal City in the centre, strongholds (◆) and cities (▰) alternating. Grid labels are not game coordinates, and we don't know yet where each #75 alliance lands on Day 1. Your land has to stay connected (a city can only be taken from next door). The Era-1 limit of 6 cities per alliance is not confirmed for the Frozen Era, so the planner only counts.</div>
 <div class="tools">
   <label for="day">Show the map on</label>
   <select id="day"></select>
@@ -188,15 +177,12 @@ tick();setInterval(tick,30000);
 })();
 
 /* ---------- planner state ---------- */
-var SUGGESTED="000000000000000000000000000000000000000000022222000000070222040000007702044000000777044400000077010440000007011104000000011111";
-var BUFF={"F7":"Healing Speed +10%","G6":"Building Construction +20%","G8":"Training Speed +5%","H7":"Research Speed +20%"};
 var KEY="frozen-plan-v1", plan=new Array(169).fill(0), sel=1, showDay=0;
 function encode(){return plan.map(function(v){return v.toString(36);}).join("").replace(/0+$/,"");}
 function decode(s){var p=new Array(169).fill(0);if(!/^[0-9a-z]{0,169}$/.test(s||""))return null;for(var k=0;k<s.length;k++){var v=parseInt(s[k],36);p[k]=v<=ALLI.length?v:0;}p[84]=0;return p;}
 function load(){
   var m=/[#&]p=([0-9a-z]*)/.exec(location.hash), p=m?decode(m[1]):null;
-  if(!p){try{var ls=localStorage.getItem(KEY);if(ls)p=decode(ls);}catch(e){}}
-  if(!p||!p.some(Boolean))p=decode(SUGGESTED);
+  if(!p){try{p=decode(localStorage.getItem(KEY)||"");}catch(e){}}
   if(p)plan=p;
 }
 function save(){try{localStorage.setItem(KEY,encode());}catch(e){}}
@@ -224,9 +210,9 @@ function renderGrid(){
   CELLS.forEach(function(x){
     if(x.c===0)h+='<div class="h">'+ROWS[x.r]+'</div>';
     var owner=plan[x.i], a=owner?ALLI[owner-1]:null, locked=showDay&&openDayOf(x)>showDay;
-    var label=x.id+", level "+x.lv+", "+(x.t==="rc"?"Royal City":x.t==="c"?CITY_NAME[x.lv]+", "+CITY_FC[x.lv]+" Fire Crystals per hour":"stronghold, "+SH_FC[x.lv]+" Fire Crystals and "+SH_CH[x.lv]+" Charcoal per hour")+(BUFF[x.id]?", "+BUFF[x.id]:"")+(a?", planned for "+a[0]:"")+(locked?", not open yet":"");
+    var label=x.id+", level "+x.lv+", "+(x.t==="rc"?"Royal City":x.t==="c"?CITY_NAME[x.lv]+", "+CITY_FC[x.lv]+" Fire Crystals per hour":"stronghold, "+SH_FC[x.lv]+" Fire Crystals and "+SH_CH[x.lv]+" Charcoal per hour")+(a?", planned for "+a[0]:"")+(locked?", not open yet":"");
     var st=a?' style="background:'+a[1]+';color:'+a[2]+'"':"";
-    h+='<button type="button" class="cell l'+Math.min(x.lv,6)+' '+x.t+(locked?" locked":"")+(bad[x.i]?" warn":"")+'" data-i="'+x.i+'" aria-label="'+esc(label)+'" title="'+esc(label)+'"'+(x.t==="rc"?" disabled":"")+st+'>'+
+    h+='<button type="button" class="cell l'+Math.min(x.lv,6)+' '+x.t+(locked?" locked":"")+(bad[x.i]?" warn":"")+'" data-i="'+x.i+'" aria-label="'+esc(label)+'"'+(x.t==="rc"?" disabled":"")+st+'>'+
       '<span class="lv">'+(x.lv===7?"VII":["","I","II","III","IV","V","VI"][x.lv])+'</span>'+
       '<span class="ic">'+(x.t==="rc"?"♛":x.t==="c"?"▰":"◆")+'</span> <span class="small" style="color:inherit">'+x.id+'</span>'+
       '<span class="fc">'+(x.t==="rc"?"Royal":nf(fcOf(x)))+'</span>'+(a?'<span class="who">'+esc(a[0])+'</span>':"")+'</button>';
@@ -259,7 +245,6 @@ function render(){renderGrid();renderSum();}
 
 $("pal").addEventListener("click",function(e){var b=e.target.closest("button[data-a]");if(!b)return;sel=+b.getAttribute("data-a");renderPal();});
 $("grid").addEventListener("click",function(e){var b=e.target.closest("button[data-i]");if(!b)return;var i=+b.getAttribute("data-i");if(CELLS[i].t==="rc")return;plan[i]=plan[i]===sel?0:sel;save();render();});
-$("loadSuggest").addEventListener("click",function(){plan=decode(SUGGESTED);save();history.replaceState(null,"",location.pathname);render();$("msg").textContent="Suggested plan loaded.";$("grid").scrollIntoView({behavior:"smooth",block:"center"});});
 $("clear").addEventListener("click",function(){if(!plan.some(Boolean))return;plan=new Array(169).fill(0);save();history.replaceState(null,"",location.pathname);render();$("msg").textContent="Plan cleared.";});
 $("share").addEventListener("click",function(){
   var url=location.origin+location.pathname+"#p="+encode();
