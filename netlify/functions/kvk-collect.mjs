@@ -50,6 +50,8 @@
      means that member is not counted — the both-readings rule covers it.
    - k9 (21 Nov 2026): the alliance page summary may show "-" for Kills; the
      member-count cross-check and the page's power figure are read again.
+   - k13 (29 Dec 2026): alliances are matched by the id in the dashboard's
+     sweep, so an alliance that changes its tag keeps its history.
    - k12 (11 Dec 2026): the dashboard's sweep fails over between the tracker
      API and lastasylum.gg's alliance pages; an alliance it read from
      lastasylum.gg carries src, and the reading's source says how many. The
@@ -114,7 +116,7 @@
                        site owner can reach whoever runs this
    ========================================================================= */
 
-export const VERSION = "k12";
+export const VERSION = "k13";
 const BASE = "https://lastasylum.gg";
 const LANG = "/en";
 export const SERVER = 75;
@@ -659,7 +661,9 @@ export function trackerReading(raw, items, nowMs, minAtMs) {
   });
   let newest = 0;
   const viaSite = [];
-  items.forEach((it) => {
+  items.forEach((it0) => {
+    // k13: a list that still carries an old tag means the alliance's current one.
+    const it = !x.al[it0.tag] && x.tags && Object.hasOwn(x.tags, it0.tag) && x.al[x.tags[it0.tag]] ? { ...it0, tag: x.tags[it0.tag] } : it0;
     const al = x.al[it.tag];
     const at = al && Date.parse(al.lastAt);
     if (!al || !isFinite(at)) { out.absent.push(it.tag); return; }
@@ -701,7 +705,16 @@ export function sweepReading(raw, nowMs, minAtMs, known) {
   const tags = Object.keys(x.al).filter((t) => (kills[t] || 0) >= MIN_ALLIANCE_KILLS)
     .sort((a, b) => (kills[b] || 0) - (kills[a] || 0)).slice(0, MAX_ALLIANCES);
   if (!tags.length) return { ok: false, error: "no alliance in the sweep" };
-  const items = tags.map((t) => ({ aid: (known && known[t]) || "t:" + t, tag: t, name: x.al[t].name }));
+  // k13: the sweep carries the alliance id, so a new tag keeps its week-to-week line; known[] for older sweeps.
+  // An alliance kept as "t:<tag>" so far stays under that key: its earlier readings are there.
+  const seen = new Set(Object.values(known || {}));
+  const aidOf = (t) => {
+    const id = /^\d{4,}$/.test(String(x.al[t].id || "")) ? String(x.al[t].id) : null;
+    const k = (known && known[t]) || null;
+    if (id && (seen.has(id) || /^\d+$/.test(k || ""))) return id; // a freed tag taken by another alliance is that other alliance
+    return k || id || "t:" + t;
+  };
+  const items = tags.map((t) => ({ aid: aidOf(t), tag: t, name: x.al[t].name }));
   const r = trackerReading(x, items, nowMs, minAtMs);
   if (!r.ok) return { ok: false, error: r.error + " — not after the KvK yet, or the nightly sweep did not run" };
   if (r.stale.length > tags.length / 2) return { ok: false, error: "the sweep is not fresh for " + r.stale.length + " of " + tags.length + " alliances (" + r.stale.slice(0, 5).join(", ") + ") — not after the KvK yet, or the nightly sweep did not run" };
@@ -711,7 +724,7 @@ export function sweepReading(raw, nowMs, minAtMs, known) {
 /* k11: tag -> lastasylum.gg alliance id, from the readings kept (newest wins). */
 export function knownAids(data) {
   const out = {};
-  const take = (als) => Object.keys(als || {}).forEach((aid) => { const a = als[aid]; if (a && a.tag && /^\d+$/.test(aid)) out[a.tag] = aid; });
+  const take = (als) => Object.keys(als || {}).forEach((aid) => { const a = als[aid]; if (a && a.tag && (/^\d+$/.test(aid) || (/^t:/.test(aid) && !/^\d+$/.test(out[a.tag] || "")))) out[a.tag] = aid; });
   (data.weeks || []).forEach((w) => take(w.alliances));
   if (data.latest) { take(data.latest.alliances); if (data.latest.trk) take(data.latest.trk.alliances); }
   return out;

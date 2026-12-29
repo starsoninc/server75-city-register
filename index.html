@@ -1865,8 +1865,42 @@ function loadHealth(){
   HEALTH_ERR="loading";
   fetch(HEALTH_URL,{cache:"no-store"}).then(function(r){ return r.json(); }).then(function(j){
     if(!j||!j.ok){ HEALTH_ERR=(j&&j.error)||"no data yet"; } else { HEALTH=j; HEALTH_ERR=null; }
-    renderHealth(); renderCs(); if(KVK) renderKvk();
+    renderHealth(); renderCs(); if(KVK){ kvkRetag(); renderKvk(); }
+    if(HEALTH){ renderCities(); renderHistory(); renderAlliances(); if(SP){ spRetag(); renderSplitTab(); } }
   }).catch(function(e){ HEALTH_ERR=String(e&&e.message||e); renderHealth(); renderCs(); });
+}
+/* Name changes (n1, 29 Dec 2026). An alliance keeps its id when it changes its
+   tag; the dashboard's nightly sweep notices and serves old tag → tag now in
+   HEALTH.names. Everything on this page shows today's tag through tagNow. The
+   register block keeps the tag each entry was made under and is never rewritten
+   for a rename. Until HEALTH has loaded, data/kvk.json "aliases" is used alone. */
+function tagNow(tag){
+  var al=(KVK&&KVK.aliases)||{}, N=(HEALTH&&HEALTH.names&&HEALTH.names.tags)||{}, t=tag;
+  for(var i=0;i<6;i++){
+    var n=t;
+    for(var k in al){ if(al.hasOwnProperty(k)&&k!==n&&(al[k]||[]).indexOf(n)!==-1){ n=k; break; } }
+    if(Object.prototype.hasOwnProperty.call(N,n)&&N[n]) n=N[n];
+    if(n===t) break;
+    t=n;
+  }
+  return t;
+}
+/* Tags an alliance had in the last 30 days, newest first. */
+function tagWas(tag){
+  return ((HEALTH&&HEALTH.names&&HEALTH.names.alliances)||[]).filter(function(r){ return r.from!==r.to&&r.from!==tag&&tagNow(r.to)===tag; }).map(function(r){ return r.from; });
+}
+function formerly(tag){ var w=tagWas(tag); return w.length?' <span class="tag">formerly '+esc(w.join(", "))+'</span>':''; }
+function renderNames(){
+  var N=HEALTH&&HEALTH.names; if(!N||!N.alliances||!N.players) return '';
+  var h='<h3>Recent name changes</h3><p class="muted" style="font-size:13px">Last '+(N.days||30)+' days, from the nightly reading. The history stays with the alliance or player through a new name.</p>';
+  if(!N.alliances.length&&!N.players.length) return h+'<p class="muted" style="font-size:13px">None seen.</p>';
+  var row=function(day,a,b){ return '<tr><td class="mono" style="font-size:13px">'+esc(day)+'</td><td>'+a+'</td><td>'+b+'</td></tr>'; }, day=function(iso){ return esc(kvkDay?kvkDay(String(iso).slice(0,10)):String(iso).slice(0,10)); };
+  var pl=N.players.map(function(p){ return row(day(p.until),esc(p.was.join(", ")),'<b>'+esc(p.name)+'</b> <span class="tag">'+esc(p.tag)+'</span>'); });
+  var head='<thead><tr><th>Day</th><th>Before</th><th>Now</th></tr></thead>';
+  if(N.alliances.length) h+='<div class="tablescroll"><table class="reg">'+head+'<tbody>'+N.alliances.map(function(r){
+    return r.from!==r.to?row(day(r.at),'<b>'+esc(r.from)+'</b>','<b>'+esc(r.to)+'</b> '+esc(r.tn||"")):row(day(r.at),esc(r.fn||""),'<b>'+esc(r.to)+'</b> '+esc(r.tn||"")); }).join("")+'</tbody></table></div>';
+  if(pl.length) h+='<details style="margin-top:10px"'+(pl.length<=15?' open':'')+'><summary style="cursor:pointer">'+pl.length+' player'+(pl.length===1?'':'s')+' with a new name</summary><div class="tablescroll"><table class="reg">'+head+'<tbody>'+pl.join("")+'</tbody></table></div></details>';
+  return h;
 }
 function hNum(v){ if(v===null||v===undefined||!isFinite(v)) return "–"; var a=Math.abs(v),s=a>=1e9?(a/1e9).toFixed(2)+"B":a>=1e6?(a/1e6).toFixed(a>=1e8?0:1)+"M":a>=1e3?Math.round(a/1e3)+"K":String(Math.round(a)); return (v<0?"−":"")+s; }
 function renderHealth(){
@@ -1881,10 +1915,10 @@ function renderHealth(){
   var html='<p class="muted" style="font-size:13px">Last night read: server day <span class="mono">'+esc(H.lastDay)+'</span> · '+H.days+' night(s) in the figures'+(H.complete?'':' · last sweep did not reach every alliance')+'. Sort: '+sorts+'</p>';
   html+='<div class="tablescroll"><table class="reg"><thead><tr><th>Alliance</th><th class="num">Members</th><th class="num">Power</th><th class="num">Power Δ 7d</th><th>Active (avg per night)</th><th class="num">Tech 7d</th><th class="num">Honor 7d</th><th class="num">Joined / left 7d</th></tr></thead><tbody>'+
     rows.map(function(r){
-      return '<tr><td><b>'+esc(r.tag)+'</b> <span style="color:var(--ink-2);font-size:13px">'+esc(r.name)+'</span></td><td class="num">'+r.members+'</td><td class="num">'+hNum(r.power)+'</td>'+
+      return '<tr><td><b>'+esc(r.tag)+'</b> <span style="color:var(--ink-2);font-size:13px">'+esc(r.name)+'</span>'+formerly(r.tag)+'</td><td class="num">'+r.members+'</td><td class="num">'+hNum(r.power)+'</td>'+
         '<td class="num">'+(r.dPower7===null?'–':(r.dPower7>0?'+':'')+hNum(r.dPower7))+'</td>'+
         '<td style="min-width:150px"><span class="mono" style="display:inline-block;width:3.2em">'+(r.activeShare===null?'–':r.activeShare+'%')+'</span><span style="display:inline-block;vertical-align:middle;height:8px;border-radius:4px;background:var(--rubric);opacity:.75;width:'+Math.round(90*(r.activeShare||0)/mx)+'px"></span></td>'+
-        '<td class="num">'+hNum(r.tech7)+'</td><td class="num">'+hNum(r.honor7)+'</td><td class="num">'+(r.joins7?'+'+r.joins7:'0')+' / '+(r.leaves7?'−'+r.leaves7:'0')+'</td></tr>';
+        '<td class="num">'+hNum(r.tech7)+'</td><td class="num">'+hNum(r.honor7)+'</td><td class="num">'+(r.joins7===null?'–':r.joins7?'+'+r.joins7:'0')+' / '+(r.leaves7===null?'–':r.leaves7?'−'+r.leaves7:'0')+'</td></tr>';
     }).join("")+'</tbody></table></div>';
   if(H.kvk&&H.kvk.alliances.length){
     html+='<h3>KvK attendance — '+esc(kvkDay?kvkDay(H.kvk.saturday):H.kvk.saturday)+'</h3><div class="tablescroll"><table class="reg"><thead><tr><th>Alliance</th><th class="num">Fought</th><th class="num">Share</th><th class="num">Kills</th></tr></thead><tbody>'+
@@ -1904,6 +1938,7 @@ function renderHealth(){
   } else {
     html+='<h3>Might on KvK day — week by week</h3><p class="muted" style="font-size:13px">Fills in after the first KvK Saturday night with a Friday-night reading before it (from Sat 22 Nov).</p>';
   }
+  html+=renderNames();
   if(H.moves14&&H.moves14.length){
     html+='<h3>Moves between alliances — last 14 days</h3><div class="tablescroll"><table class="reg"><thead><tr><th>From</th><th>To</th><th class="num">Players</th></tr></thead><tbody>'+
       H.moves14.map(function(m){ return '<tr><td><b>'+esc(m.from)+'</b></td><td>'+(m.to==="—"?'<span style="color:var(--ink-2)">no alliance on #75</span>':'<b>'+esc(m.to)+'</b>')+'</td><td class="num">'+m.n+'</td></tr>'; }).join("")+'</tbody></table></div>';
@@ -2167,14 +2202,14 @@ function cityBuffOf(c){
 function renderCities(){
   var hm=holderMapNow(), f=cityFilter.toLowerCase();
   var list=REGISTER.cities.slice().sort(function(a,b){ return (b.level-a.level)||a.name.localeCompare(b.name); });
-  if(f) list=list.filter(function(c){ return (c.name+" "+(hm[c.id]||"")+" "+c.type+" "+cityBuffOf(c)).toLowerCase().indexOf(f)>=0; });
+  if(f) list=list.filter(function(c){ return (c.name+" "+(hm[c.id]||"")+" "+tagNow(hm[c.id]||"")+" "+c.type+" "+cityBuffOf(c)).toLowerCase().indexOf(f)>=0; });
   $("cities-lede").innerHTML="Every city held by an alliance of this server, managed as a server asset. "+
     REGISTER.cities.length+" recorded"+(f?" · showing "+list.length:"")+". "+(SP?"Buffs are read from the K75 buff map by AllMightyP. Small cities are listed there only as a small resource buff.":"Buffs and coordinates are filled in as they are confirmed in game.");
   $("cities-table").innerHTML="<thead><tr><th class='num'>Lvl</th><th>City</th><th>Type</th><th>Holder</th><th>Buff</th></tr></thead><tbody>"+
     (list.length?list.map(function(c){
       return "<tr><td class='num'>"+esc(c.level)+"</td><td><b>"+esc(c.name)+"</b>"+
         (c.crown?" <span class='pill'>crown</span>":"")+"</td>"+
-        "<td class='muted'>"+esc(c.type||"")+"</td><td>"+esc(hm[c.id]||"— unclaimed —")+"</td>"+
+        "<td class='muted'>"+esc(c.type||"")+"</td><td>"+(hm[c.id]?esc(tagNow(hm[c.id]))+formerly(tagNow(hm[c.id])):"— unclaimed —")+"</td>"+
         "<td class='muted' style='font-size:13px'>"+esc(cityBuffOf(c)||"—")+"</td></tr>";
     }).join(""):"<tr><td colspan='5' class='muted'>Nothing matches that.</td></tr>")+"</tbody>";
 }
@@ -2195,7 +2230,7 @@ function renderHistory(){
   var f=histFilter.toLowerCase();
   var list=REGISTER.cities.filter(function(c){
     if(!f) return c.crown || c.level>=6 || (REGISTER.transfers||[]).some(function(x){ return x.city===c.id; });
-    return (c.name+" "+(c.holder||"")+" "+(c.type||"")).toLowerCase().indexOf(f)>=0;
+    return (c.name+" "+(c.holder||"")+" "+tagNow(c.holder||"")+" "+(c.type||"")).toLowerCase().indexOf(f)>=0;
   }).sort(function(a,b){ return (b.level-a.level)||a.name.localeCompare(b.name); });
 
   $("hist-lede").innerHTML="Tenure for every city, oldest first, from the record. "+
@@ -2212,7 +2247,7 @@ function renderHistory(){
         var pill = sp.kind==="current" ? "<span class='pill rub'>now</span>"
                  : sp.kind==="scheduled" ? "<span class='pill'>scheduled</span>"
                  : sp.kind==="past" ? "<span class='pill'>past</span>" : "<span class='pill'>recorded</span>";
-        return "<tr><td style='width:44%'><b>"+esc(sp.holder||"— unclaimed —")+"</b></td>"+
+        return "<tr><td style='width:44%'><b>"+esc(sp.holder?tagNow(sp.holder):"— unclaimed —")+"</b>"+(sp.holder&&tagNow(sp.holder)!==sp.holder?" <span class='tag'>recorded as "+esc(sp.holder)+"</span>":"")+"</td>"+
           "<td class='mono' style='font-size:13px'>"+esc(sp.from)+" → "+esc(sp.to||"present")+"</td>"+
           "<td style='text-align:right'>"+pill+(sp.why?"<br><span class='tag'>"+esc(sp.why)+"</span>":"")+"</td></tr>";
       }).join("")+"</tbody></table></div></div>";
@@ -2223,6 +2258,7 @@ function renderAlliances(){
   var hm=holderMapNow(), by={};
   REGISTER.cities.forEach(function(c){
     var h=hm[c.id]; if(!h) return;
+    h=tagNow(h);
     by[h]=by[h]||{n:0,lv:{},top:0};
     by[h].n++; by[h].lv[c.level]=(by[h].lv[c.level]||0)+1; by[h].top=Math.max(by[h].top,c.level);
   });
@@ -2233,7 +2269,7 @@ function renderAlliances(){
     "</tr></thead><tbody>"+
     rows.map(function(t){
       var r=by[t], atCap = cap && r.n>=cap;
-      return "<tr><td><b>"+esc(t)+"</b>"+(atCap?" <span class='pill rub'>at cap</span>":"")+"</td>"+
+      return "<tr><td><b>"+esc(t)+"</b>"+formerly(t)+(atCap?" <span class='pill rub'>at cap</span>":"")+"</td>"+
         "<td class='num'>"+r.n+"</td><td class='num'>"+r.top+"</td>"+
         [7,6,5,4,3,2,1].map(function(l){ return "<td class='num'>"+(r.lv[l]||"·")+"</td>"; }).join("")+"</tr>";
     }).join("")+"</tbody>";
@@ -2690,10 +2726,15 @@ function kvkMatches(n){
   return n ? m.slice(-n) : m;
 }
 /* One alliance tag across renames the record knows about (ĒØN is ĚØN on the site). */
-function kvkCanon(tag){
-  var al=(KVK&&KVK.aliases)||{};
-  for(var k in al){ if(al.hasOwnProperty(k) && (k===tag || (al[k]||[]).indexOf(tag)!==-1)) return k; }
-  return tag;
+function kvkCanon(tag){ return tagNow(tag); }
+/* The board records keep the tag of their day; in memory they go under today's. */
+function kvkRetag(){
+  (KVK.matches||[]).forEach(function(m){
+    if(!m.alliances) return;
+    var out={};
+    Object.keys(m.alliances).forEach(function(t){ var k=tagNow(t); if(!(k in out)||k===t) out[k]=m.alliances[t]; });
+    m.alliances=out;
+  });
 }
 /* Every alliance with a share on any of these matches, ordered by its share in
    the latest match (unknown last), then by how often it was on the board. */
@@ -2934,7 +2975,7 @@ function renderKvkTab(){
           (a.places?' <span class="tag">'+a.places+'p</span>':'')+'</td>';
       }).join("")+'</tr>';
     }).join("")+'</tbody></table></div>'+
-    '<p class="derivation">p = places on the top-100 board. Places are on file for the last three boards only. Renames are merged: ŘĘĞŅ counts as WPP, RISE as ARK, ZΞN as NEXT, INVS as AURA. Boards are cut at rank 100, so an alliance off the board may still have played.</p>';
+    '<p class="derivation">p = places on the top-100 board. Places are on file for the last three boards only. Renames are merged: ŘĘĞŅ counts as WPP, RISE and ARK as GOOD, ZΞN and NEXT as YPN, INVS as AURA, and later ones as the nightly reading sees them. Boards are cut at rank 100, so an alliance off the board may still have played.</p>';
 
   var weeks=(KVK.weeks||[]).slice(-8);
   html+='<h3>Kills gained per week</h3>';
@@ -3404,7 +3445,8 @@ function renderKvk(){ renderCs(); renderKvkFront(); renderKvkTab(); }
     return r.json();
   }).then(function(j){
     if(!j||!Array.isArray(j.matches)) throw new Error("the file is not a KvK record");
-    KVK=j; renderKvk();
+    KVK=j; kvkRetag(); renderKvk();
+    renderCities(); renderHistory(); renderAlliances(); if(SP){ spRetag(); renderSplitTab(); }
   }).catch(function(e){ KVK_ERR=String(e&&e.message||e); renderKvk(); });
   /* cs6: the standing from 21 Nov needs the dashboard's Saturday kills */
   loadHealth();
@@ -3532,9 +3574,19 @@ function spLoad(){
   var base=spPlan();
   try{
     var s=JSON.parse(localStorage.getItem(SP_KEY)||"null");
-    if(s&&s.v===SP.updated&&s.h){ Object.keys(base).forEach(function(n){ if(n in s.h) base[n]=s.h[n]; }); }
+    if(s&&s.v===SP.updated&&s.h){ Object.keys(base).forEach(function(n){ if(n in s.h) base[n]=s.h[n]&&!spAll(s.h[n])&&spAll(tagNow(s.h[n]))?tagNow(s.h[n]):s.h[n]; }); }
   }catch(e){}
   return base;
+}
+/* n1: the plan file keeps the tags of its day; in memory it goes under today's,
+   the viewer's own edits too. A tag the plan already has is never merged into. */
+function spRetag(){
+  var map={}, have={}; SP.alliances.forEach(function(a){ have[a.tag]=1; });
+  SP.alliances.forEach(function(a){ var n=tagNow(a.tag); if(n!==a.tag&&!have[n]) map[a.tag]=n; });
+  var to=function(t){ return t&&map.hasOwnProperty(t)?map[t]:t; };
+  SP.alliances.forEach(function(a){ a.tag=to(a.tag); if(a.merged) a.merged=to(a.merged); });
+  SP.cities.forEach(function(c){ c.now=to(c.now); c.plan=to(c.plan); });
+  if(SP_WORK) Object.keys(SP_WORK).forEach(function(n){ SP_WORK[n]=to(SP_WORK[n]); });
 }
 function spSame(a,b){ return SP.cities.every(function(c){ return (a[c.name]||null)===(b[c.name]||null); }); }
 function spColor(tag){ var a=spAll(tag); if(a) return a.color; return tag?"#6b6f68":"#4b5546"; }
@@ -3736,7 +3788,7 @@ function spRefresh(){
     return r.json();
   }).then(function(j){
     if(!j||!Array.isArray(j.cities)||!Array.isArray(j.alliances)) throw new Error("the file is not a city plan");
-    SP=j; renderSplitTab(); renderCities();
+    SP=j; spRetag(); renderSplitTab(); renderCities();
   }).catch(function(e){ SP_ERR=String(e&&e.message||e); renderSplitTab(); });
 })();
 
